@@ -1,0 +1,198 @@
+use system_core::{
+    BusType, Capability, CapabilityMap, CapabilityState, DeviceIdentity, DeviceProfile,
+};
+
+/// USB 2.4 GHz Wireless Receiver Vendor ID (`THI Headphone` / C-Media `FH842`).
+pub const ULTIMA_USB_VID: u16 = 0x0600;
+/// USB 2.4 GHz Wireless Receiver Product ID (`ULTIMA_2.4G`).
+pub const ULTIMA_USB_PID: u16 = 0x036C;
+/// Bluetooth mode Vendor ID (`ULTIMA_BT`).
+pub const ULTIMA_BT_VID: u16 = 0x05D6;
+/// Bluetooth mode Product ID (`ULTIMA_BT`).
+pub const ULTIMA_BT_PID: u16 = 0x000A;
+
+/// Verified device intelligence profile for the Gamepower ULTIMA Wireless headset.
+pub struct GamepowerUltimaProfile;
+
+impl GamepowerUltimaProfile {
+    pub fn is_24g_receiver(device: &DeviceIdentity) -> bool {
+        device.vid == Some(ULTIMA_USB_VID) && device.pid == Some(ULTIMA_USB_PID)
+    }
+
+    pub fn is_bluetooth_mode(device: &DeviceIdentity) -> bool {
+        if device.vid == Some(ULTIMA_BT_VID) && device.pid == Some(ULTIMA_BT_PID) {
+            return true;
+        }
+        if device.bus_type == BusType::Bluetooth {
+            let name = device.display_name().to_ascii_uppercase();
+            return name.contains("ULTIMA_BT")
+                || name.contains("JL_HFP")
+                || name.contains("JL_A2DP");
+        }
+        false
+    }
+}
+
+impl DeviceProfile for GamepowerUltimaProfile {
+    fn profile_id(&self) -> &'static str {
+        "gamepower.ultima.wireless"
+    }
+
+    fn display_name(&self) -> &'static str {
+        "Gamepower ULTIMA Wireless"
+    }
+
+    fn matches(&self, device: &DeviceIdentity) -> bool {
+        Self::is_24g_receiver(device) || Self::is_bluetooth_mode(device)
+    }
+
+    fn evaluate_capabilities(&self, device: &DeviceIdentity) -> CapabilityMap {
+        let mut caps = CapabilityMap::new();
+
+        if Self::is_24g_receiver(device) {
+            // Strictly enforce evidence-based battery policy: never claim support or fake a value.
+            caps.set(
+                Capability::BatteryRead,
+                CapabilityState::unknown(
+                    "No verified 2.4 GHz USB battery protocol; prior HID probes returned no telemetry",
+                ),
+            );
+            caps.set(
+                Capability::UsbRawDescriptorRead,
+                CapabilityState::unknown(
+                    "Requires raw USB hub IOCTL or WinUSB capture; HIDAPI exposes Windows-reconstructed descriptor",
+                ),
+            );
+            caps.set(
+                Capability::FirmwareInfo,
+                CapabilityState::unknown(
+                    "CmFirmwareUpdateSDK did not detect 0600:036C; firmware protocol unverified",
+                ),
+            );
+
+            if let Some(hid) = &device.hid {
+                if hid.usage_page == 0xFF02 && hid.usage == 0x0002 {
+                    caps.set(
+                        Capability::HidFeatureReport,
+                        CapabilityState::unsupported(
+                            "Interface 3 (0xFF02:0x0002) declares FeatureReportByteLength=0",
+                        ),
+                    );
+                } else if hid.usage_page == 0x000C && hid.usage == 0x0001 {
+                    caps.set(
+                        Capability::HidReportRead,
+                        CapabilityState::supported_with(
+                            "Interface 4 (0x000C:0x0001) exposes reports 0x03, 0xBC, 0xFD",
+                        ),
+                    );
+                }
+            }
+        } else if Self::is_bluetooth_mode(device) {
+            let has_measured_bt_battery = device
+                .bluetooth
+                .as_ref()
+                .is_some_and(|bt| bt.battery_percent.is_measured());
+
+            if has_measured_bt_battery {
+                caps.set(
+                    Capability::BatteryRead,
+                    CapabilityState::supported_with(
+                        "Measured via Windows Bluetooth PnP battery property",
+                    ),
+                );
+            } else {
+                caps.set(
+                    Capability::BatteryRead,
+                    CapabilityState::unknown(
+                        "Bluetooth mode supports OS battery reporting when connected; property not present on this PnP node",
+                    ),
+                );
+            }
+        }
+
+        caps
+    }
+
+    fn diagnostic_notes(&self, device: &DeviceIdentity) -> Vec<String> {
+        let mut notes = Vec::new();
+        if Self::is_24g_receiver(device) {
+            notes.push(
+                "Target: Gamepower ULTIMA Wireless 2.4 GHz USB Receiver (VID 0x0600, PID 0x036C, Driver FH842 / C-Media)."
+                    .to_string(),
+            );
+            notes.push(
+                "Battery Policy: 2.4 GHz battery telemetry is UNVERIFIED. SystemCore does not fabricate or estimate battery percentage."
+                    .to_string(),
+            );
+            notes.push(
+                "Known HID Interfaces: Interface 3 (UsagePage 0xFF02, Usage 0x0002, 65-byte In/Out, 0 Feature); Interface 4 (UsagePage 0x000C, Usage 0x0001, Reports 0x03/3B, 0xBC/16B, 0xFD/32B)."
+                    .to_string(),
+            );
+            notes.push(
+                "Safety: Read-only diagnostics only. Do not send unverified output/firmware commands without explicit protocol evidence."
+                    .to_string(),
+            );
+        } else if Self::is_bluetooth_mode(device) {
+            notes.push(
+                "Target: Gamepower ULTIMA Wireless Bluetooth Mode (ULTIMA_BT, VID 0x05D6, PID 0x000A; JL_HFP / JL_A2DP)."
+                    .to_string(),
+            );
+            notes.push(
+                "Dual-Mode Constraint: Bluetooth and 2.4 GHz modes cannot operate simultaneously."
+                    .to_string(),
+            );
+        }
+        notes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use system_core::{CapabilityMap, DeviceClass, DriverInfo, HidInterfaceInfo};
+
+    #[test]
+    fn ultima_24g_battery_capability_is_unknown_never_fake_supported() {
+        let profile = GamepowerUltimaProfile;
+        let dev = DeviceIdentity {
+            bus_type: BusType::Hid,
+            device_class: DeviceClass::HidInterface,
+            vid: Some(0x0600),
+            pid: Some(0x036C),
+            manufacturer: Some("THI Headphone".into()),
+            product: Some("ULTIMA_2.4G".into()),
+            friendly_name: None,
+            serial_number: None,
+            instance_id: r"HID\VID_0600&PID_036C&MI_03\0".into(),
+            device_path: None,
+            parent_instance_id: None,
+            container_id: None,
+            hardware_ids: vec![],
+            driver: DriverInfo::default(),
+            hid: Some(HidInterfaceInfo {
+                usage_page: 0xFF02,
+                usage: 0x0002,
+                interface_number: Some(3),
+                input_report_byte_length: 65,
+                output_report_byte_length: 65,
+                feature_report_byte_length: 0,
+                ..Default::default()
+            }),
+            audio: None,
+            bluetooth: None,
+            matched_profile: None,
+            capabilities: CapabilityMap::new(),
+        };
+
+        assert!(profile.matches(&dev));
+        let caps = profile.evaluate_capabilities(&dev);
+        assert!(matches!(
+            caps.get(&Capability::BatteryRead),
+            CapabilityState::Unknown { .. }
+        ));
+        assert!(matches!(
+            caps.get(&Capability::HidFeatureReport),
+            CapabilityState::Unsupported { .. }
+        ));
+    }
+}
