@@ -1,0 +1,20 @@
+[package]
+name = "system-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "system-core"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+system-core.workspace = true
+system-diagnostics.workspace = true
+system-discovery.workspace = true
+
+[lints]
+workspace = true

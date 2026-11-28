@@ -1,0 +1,15 @@
+[package]
+name = "system-discovery"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+system-core.workspace = true
+system-devices.workspace = true
+system-platform-windows.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "system-transport"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hidapi.workspace = true
+system-core.workspace = true
+system-platform-windows.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+system-protocol.workspace = true
+
+[lints]
+workspace = true

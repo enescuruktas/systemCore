@@ -1,0 +1,56 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/system-core",
+    "crates/system-platform-windows",
+    "crates/system-discovery",
+    "crates/system-transport",
+    "crates/system-protocol",
+    "crates/system-devices",
+    "crates/system-diagnostics",
+    "crates/system-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+system-core = { path = "crates/system-core" }
+system-platform-windows = { path = "crates/system-platform-windows" }
+system-discovery = { path = "crates/system-discovery" }
+system-transport = { path = "crates/system-transport" }
+system-protocol = { path = "crates/system-protocol" }
+system-devices = { path = "crates/system-devices" }
+system-diagnostics = { path = "crates/system-diagnostics" }
+
+clap = { version = "4.6", features = ["derive"] }
+hidapi = { version = "2.6", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+time = { version = "0.3", features = ["formatting", "serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+windows = { version = "0.62", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_HumanInterfaceDevice",
+    "Win32_Devices_Properties",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_IO",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
