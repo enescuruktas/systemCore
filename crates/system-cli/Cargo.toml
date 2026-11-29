@@ -15,6 +15,7 @@ serde_json.workspace = true
 system-core.workspace = true
 system-diagnostics.workspace = true
 system-discovery.workspace = true
+system-protocol.workspace = true
 
 [lints]
 workspace = true

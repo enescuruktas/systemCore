@@ -6,7 +6,14 @@
 pub mod mock;
 #[cfg(windows)]
 pub mod windows_hid;
-
-pub use mock::{MockHidTransport, MockReadEvent};
 #[cfg(windows)]
-pub use windows_hid::{WindowsHidTransport, read_hidapi_reconstructed_descriptor};
+pub mod windows_winusb;
+
+pub use mock::{MockDirectUsbTransport, MockHidTransport, MockReadEvent};
+#[cfg(windows)]
+pub use windows_hid::{
+    HidInterfaceMetadata, WindowsHidTransport, inspect_hid_interface_metadata,
+    read_hidapi_reconstructed_descriptor,
+};
+#[cfg(windows)]
+pub use windows_winusb::{WindowsWinUsbTransport, find_winusb_device_paths};

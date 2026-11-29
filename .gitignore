@@ -2,11 +2,18 @@
 /target/
 **/*.rs.bk
 
-# Diagnostic exports and temporary captures
+# Diagnostic exports, raw captures, and binary/firmware artifacts
 /*.json
 !Cargo.toml
 /captures/
 /exports/
+/research/captures/
+*.pcap
+*.pcapng
+*.bin
+*.hex
+*.ufw
+*.log
 
 # IDE and OS artifacts
 .vscode/

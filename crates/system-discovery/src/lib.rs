@@ -1,5 +1,7 @@
 //! Hardware discovery engine, identity normalization, and device topology correlation.
 
+pub mod usb;
+
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use system_core::{
@@ -7,6 +9,7 @@ use system_core::{
 };
 use system_devices::DeviceRegistry;
 use tracing::{debug, warn};
+pub use usb::discover_usb_topology;
 
 /// Real Windows hardware discovery provider backed by SetupAPI, Win32 HID, and Core Audio.
 pub struct WindowsHardwareDiscovery {

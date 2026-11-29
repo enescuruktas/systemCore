@@ -273,11 +273,16 @@ fn enumerate_by_pnp_enumerator(
 
         // SAFETY: `info_set` is valid and `dev_info.cbSize` is initialized.
         let enum_res = unsafe { SetupDiEnumDeviceInfo(info_set.raw(), index, &mut dev_info) };
-        if enum_res.is_err() {
+        if let Err(err) = enum_res {
             // SAFETY: Reading Win32 last error.
             let last = unsafe { GetLastError() };
-            if last == ERROR_NO_MORE_ITEMS {
-                break;
+            if last != ERROR_NO_MORE_ITEMS {
+                warn!(
+                    enumerator,
+                    index,
+                    error = %err,
+                    "SetupDiEnumDeviceInfo failed unexpectedly"
+                );
             }
             break;
         }
@@ -392,7 +397,7 @@ fn build_device_identity_from_devinfo(
     }
 }
 
-fn get_device_interface_path(
+pub(crate) fn get_device_interface_path(
     info_set: &DeviceInfoSet,
     iface_data: &SP_DEVICE_INTERFACE_DATA,
     dev_info: Option<&mut SP_DEVINFO_DATA>,
@@ -503,7 +508,7 @@ fn get_devprop_raw(
     }
 }
 
-fn get_devprop_string(
+pub(crate) fn get_devprop_string(
     info_set: &DeviceInfoSet,
     dev_info: &SP_DEVINFO_DATA,
     key: &DEVPROPKEY,

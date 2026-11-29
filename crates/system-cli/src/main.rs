@@ -1,17 +1,26 @@
 mod cli;
 
 use clap::Parser;
-use cli::{Cli, Commands, DevicesAction, DiagnosticsAction, HidAction};
+use cli::{Cli, Commands, DevicesAction, DiagnosticsAction, HidAction, ResearchAction, UsbAction};
 use std::fs;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
-use system_core::{BusType, DeviceFilter, DeviceIdentity, HardwareDiscoveryProvider, Result};
-use system_diagnostics::{
-    HidDescriptorReport, MonitorOptions, MonitorReport, export_device_diagnostics, init_logging,
-    inspect_hid_descriptors, monitor_hid_device,
+use system_core::{
+    BusType, DeviceFilter, DeviceIdentity, HardwareDiscoveryProvider, Result, SystemCoreError,
+    UsbSetupPacket, UsbTopologySnapshot,
 };
-use system_discovery::{WindowsHardwareDiscovery, correlate_topology};
+use system_diagnostics::{
+    ControlledProbeReport, DirectUsbProbeReport, DirectUsbProbeRequest, HidDescriptorReport,
+    HidWireVsHidApiComparison, MonitorOptions, MonitorReport, compare_usb_wire_vs_hidapi,
+    detect_capture_tools, dissect_usbpcap_via_tshark, export_device_diagnostics, init_logging,
+    inspect_hid_descriptors, load_research_session, monitor_hid_device,
+    run_controlled_probe_for_device, run_winusb_probe, save_research_session,
+};
+use system_discovery::{WindowsHardwareDiscovery, correlate_topology, discover_usb_topology};
+use system_protocol::{
+    CaptureDiffReport, PacketAnalysisReport, analyze_session, compare_sessions, parse_hex_bytes,
+};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -79,6 +88,58 @@ fn run(cli: Cli) -> Result<()> {
                             print_device_detail(dev);
                         }
                     }
+                }
+            }
+        },
+        Commands::Usb { action } => match action {
+            UsbAction::List(args) => {
+                let topo = discover_usb_topology(args.vid, args.pid)?;
+                if args.json {
+                    print_json(&topo)?;
+                } else {
+                    print_usb_topology(&topo);
+                }
+            }
+            UsbAction::Descriptors(args) => {
+                let topo = discover_usb_topology(Some(args.vid), Some(args.pid))?;
+                let comparisons = compare_usb_wire_vs_hidapi(&discovery, args.vid, args.pid)?;
+                if args.json {
+                    #[derive(serde::Serialize)]
+                    struct UsbDescriptorBundle<'a> {
+                        devices: &'a [system_core::UsbPortDeviceInfo],
+                        hid_wire_vs_hidapi: &'a [HidWireVsHidApiComparison],
+                    }
+                    print_json(&UsbDescriptorBundle {
+                        devices: &topo.devices,
+                        hid_wire_vs_hidapi: &comparisons,
+                    })?;
+                } else {
+                    print_usb_descriptors(&topo, &comparisons);
+                }
+            }
+            UsbAction::Endpoints(args) => {
+                let topo = discover_usb_topology(Some(args.vid), Some(args.pid))?;
+                if args.json {
+                    print_json(&topo.devices)?;
+                } else {
+                    print_usb_endpoints(&topo);
+                }
+            }
+            UsbAction::WinusbProbe(args) => {
+                let req = build_direct_usb_probe_request(&args)?;
+                let report = run_winusb_probe(
+                    args.vid,
+                    args.pid,
+                    args.mi,
+                    args.interface_guid.as_deref(),
+                    args.device_path.as_deref(),
+                    &req,
+                    &cancel,
+                )?;
+                if args.json {
+                    print_json(&report)?;
+                } else {
+                    print_direct_usb_probe_report(&report);
                 }
             }
         },
@@ -152,6 +213,115 @@ fn run(cli: Cli) -> Result<()> {
                 }
             }
         },
+        Commands::Research { action } => match action {
+            ResearchAction::Tools { json } => {
+                let tools = detect_capture_tools();
+                if json {
+                    print_json(&tools)?;
+                } else {
+                    println!("=== Capture & Dissection Tools ===");
+                    println!(
+                        "  TShark     : {}",
+                        tools.tshark_path.as_deref().unwrap_or("Not found")
+                    );
+                    println!(
+                        "  Wireshark  : {}",
+                        tools.wireshark_path.as_deref().unwrap_or("Not found")
+                    );
+                    println!(
+                        "  USBPcapCMD : {}",
+                        tools.usbpcap_cmd_path.as_deref().unwrap_or("Not found")
+                    );
+                }
+            }
+            ResearchAction::Analyze(args) => {
+                let session = load_research_session(&args.input)?;
+                let report = analyze_session(&session, args.max_corr_ms);
+                if let Some(hex_path) = &args.export_hex {
+                    fs::write(hex_path, session.export_hex_text())?;
+                    eprintln!("Exported hex dump to {}", hex_path.display());
+                }
+                if let Some(bin_path) = &args.export_bin {
+                    fs::write(bin_path, session.export_binary())?;
+                    eprintln!("Exported binary dump to {}", bin_path.display());
+                }
+                if args.json {
+                    print_json(&report)?;
+                } else {
+                    print_analysis_report(&report);
+                }
+            }
+            ResearchAction::Compare(args) => {
+                let baseline = load_research_session(&args.baseline)?;
+                let target = load_research_session(&args.target)?;
+                let diff = compare_sessions(&baseline, &target);
+                if args.json {
+                    print_json(&diff)?;
+                } else {
+                    print_diff_report(&diff);
+                }
+            }
+            ResearchAction::ImportPcap(args) => {
+                let report = dissect_usbpcap_via_tshark(
+                    &args.input,
+                    args.device_address,
+                    args.bus_id,
+                    args.vid,
+                    args.pid,
+                )?;
+                if let Some(out_path) = &args.output {
+                    save_research_session(out_path, &report.session)?;
+                    println!(
+                        "Dissected {} -> resolved_addrs={:?}, wire_hid_descriptors={}, control_events={}, data_packets={}; saved session to {}",
+                        args.input.display(),
+                        report.resolved_device_addresses,
+                        report.wire_hid_descriptors.len(),
+                        report.control_transfer_summary.len(),
+                        report.session.packets.len(),
+                        out_path.display()
+                    );
+                    for d in &report.wire_hid_descriptors {
+                        println!(
+                            "  [WIRE HID DESC] Frame #{} Addr={} IF={} Len={}B: {}",
+                            d.frame_number,
+                            d.device_address,
+                            d.interface_number,
+                            d.byte_length,
+                            d.hex
+                        );
+                    }
+                } else {
+                    print_json(&report)?;
+                }
+            }
+            ResearchAction::Probe(args) => {
+                let reports = run_controlled_probe_for_device(
+                    &discovery,
+                    args.vid,
+                    args.pid,
+                    args.profile.as_str(),
+                    args.interface.map(i32::from),
+                    args.samples,
+                    args.interval_ms,
+                    &cancel,
+                )?;
+                if let Some(out_path) = &args.output
+                    && let Some(first) = reports.first()
+                {
+                    save_research_session(out_path, &first.session)?;
+                    eprintln!(
+                        "Saved research session ({} packets) to {}",
+                        first.session.packets.len(),
+                        out_path.display()
+                    );
+                }
+                if args.json {
+                    print_json(&reports)?;
+                } else {
+                    print_probe_reports(&reports);
+                }
+            }
+        },
     }
 
     Ok(())
@@ -162,6 +332,266 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
         .map_err(|e| system_core::SystemCoreError::ProtocolError(e.to_string()))?;
     println!("{text}");
     Ok(())
+}
+
+fn print_usb_topology(topo: &UsbTopologySnapshot) {
+    println!(
+        "USB Host Controllers: {} | USB Hubs: {} | Connected Port Devices: {}",
+        topo.host_controllers.len(),
+        topo.hubs.len(),
+        topo.devices.len()
+    );
+    for hc in &topo.host_controllers {
+        println!(
+            "  [HC] {} (RootHub: {})",
+            hc.description.as_deref().unwrap_or(&hc.instance_id),
+            hc.root_hub_name.as_deref().unwrap_or("Unavailable")
+        );
+    }
+    for hub in &topo.hubs {
+        let err = hub
+            .access_error
+            .as_deref()
+            .map(|e| format!(" [ERROR: {e}]"))
+            .unwrap_or_default();
+        println!(
+            "  [HUB] {} | Ports={} | Root={}{err}",
+            hub.instance_id, hub.port_count, hub.is_root_hub
+        );
+    }
+    println!();
+    println!(
+        "{:<11} {:<5} {:<5} {:<24} {:<24} PRODUCT",
+        "VID:PID", "PORT", "ADDR", "SPEED", "HUB"
+    );
+    println!("{}", "-".repeat(110));
+    for d in &topo.devices {
+        println!(
+            "{:04X}:{:04X}   {:<5} {:<5} {:<24} {:<24} {}",
+            d.device_descriptor.vid,
+            d.device_descriptor.pid,
+            d.port_number,
+            d.device_address,
+            truncate(&d.speed.to_string(), 22),
+            truncate(&d.hub_instance_id, 22),
+            d.product_string
+                .as_deref()
+                .or(d.driver_key_name.as_deref())
+                .unwrap_or("Unavailable")
+        );
+    }
+}
+
+fn print_usb_descriptors(topo: &UsbTopologySnapshot, comparisons: &[HidWireVsHidApiComparison]) {
+    if topo.devices.is_empty() {
+        println!("No connected USB devices found matching target VID/PID.");
+        return;
+    }
+    for d in &topo.devices {
+        let dd = &d.device_descriptor;
+        println!(
+            "=== USB Device {:04X}:{:04X} (Hub={} Port={} Addr={}) ===",
+            dd.vid, dd.pid, d.hub_instance_id, d.port_number, d.device_address
+        );
+        println!(
+            "  Speed        : {} (Protocols: {:?})",
+            d.speed, d.supported_usb_protocols
+        );
+        println!(
+            "  Device Desc  : bcdUSB=0x{:04X} bcdDevice=0x{:04X} Class=0x{:02X}/0x{:02X}/0x{:02X} EP0MaxPkt={} NumCfgs={}",
+            dd.bcd_usb,
+            dd.bcd_device,
+            dd.device_class,
+            dd.device_subclass,
+            dd.device_protocol,
+            dd.max_packet_size_0,
+            dd.num_configurations
+        );
+        println!(
+            "  Strings      : Mfg={:?} Prod={:?} Serial={:?}",
+            d.manufacturer_string, d.product_string, d.serial_number_string
+        );
+        println!("  DriverKey    : {:?}", d.driver_key_name);
+        for cfg in &d.configurations {
+            println!(
+                "  Configuration #{}: wTotalLength={}B Interfaces={} MaxPower={}mA",
+                cfg.configuration_value, cfg.total_length, cfg.num_interfaces, cfg.max_power_ma
+            );
+            for iface in &cfg.interfaces {
+                println!(
+                    "    * IF {} (Alt {}): Class=0x{:02X} ({}) Sub=0x{:02X} Proto=0x{:02X} EPs={}",
+                    iface.interface_number,
+                    iface.alternate_setting,
+                    iface.interface_class,
+                    iface.class_name,
+                    iface.interface_subclass,
+                    iface.interface_protocol,
+                    iface.endpoints.len()
+                );
+                if let Some(hid) = &iface.hid_descriptor {
+                    println!(
+                        "      HID Class Desc: bcdHID=0x{:04X} Country={} WireReportDescLen={:?}B",
+                        hid.bcd_hid,
+                        hid.country_code,
+                        hid.report_descriptor_wire_length()
+                    );
+                }
+            }
+        }
+        for att in &d.raw_hid_descriptor_attempts {
+            println!(
+                "  Raw HID Report Desc Attempt (IF {}): succeeded={} expected_wire={:?}B source={}",
+                att.interface_number, att.succeeded, att.expected_wire_length, att.source
+            );
+            if let Some(hex) = &att.raw_hex {
+                println!("    Bytes: {hex}");
+            }
+            if let Some(err) = &att.error {
+                println!("    Status: {err}");
+            }
+        }
+        for note in &d.ioctl_notes {
+            println!("  IOCTL Note   : {note}");
+        }
+    }
+    if !comparisons.is_empty() {
+        println!("=== Wire HID Descriptor vs Windows HIDAPI Reconstructed ===");
+        for c in comparisons {
+            println!(
+                "  IF {}: WireDeclared={:?}B | HIDAPI={:?}B | LenMatch={:?} | BytesIdentical={:?}",
+                c.interface_number,
+                c.usb_wire_declared_length,
+                c.hidapi_reconstructed_length,
+                c.lengths_match,
+                c.bytes_identical
+            );
+            println!("    -> {}", c.assessment);
+        }
+    }
+}
+
+fn print_usb_endpoints(topo: &UsbTopologySnapshot) {
+    if topo.devices.is_empty() {
+        println!("No connected USB devices found matching target VID/PID.");
+        return;
+    }
+    for d in &topo.devices {
+        println!(
+            "=== USB Endpoints {:04X}:{:04X} (Port {} Addr {} Speed {}) ===",
+            d.device_descriptor.vid,
+            d.device_descriptor.pid,
+            d.port_number,
+            d.device_address,
+            d.speed
+        );
+        for cfg in &d.configurations {
+            for iface in &cfg.interfaces {
+                if iface.endpoints.is_empty() {
+                    continue;
+                }
+                println!(
+                    "  Interface {} Alt {} ({})",
+                    iface.interface_number, iface.alternate_setting, iface.class_name
+                );
+                for ep in &iface.endpoints {
+                    println!(
+                        "    EP 0x{:02X} (#{} {:<3}) | {:<11} | MaxPacket={}B | Interval={}",
+                        ep.endpoint_address,
+                        ep.endpoint_number,
+                        ep.direction.to_string(),
+                        ep.transfer_type.to_string(),
+                        ep.max_packet_size,
+                        ep.interval
+                    );
+                }
+            }
+        }
+        println!(
+            "  Active Open Pipes reported by Hub IOCTL: {}",
+            d.open_pipes.len()
+        );
+        for ep in &d.open_pipes {
+            println!(
+                "    [PIPE] EP 0x{:02X} ({:<3}) {:<11} MaxPacket={}B Interval={}",
+                ep.endpoint_address,
+                ep.direction.to_string(),
+                ep.transfer_type.to_string(),
+                ep.max_packet_size,
+                ep.interval
+            );
+        }
+    }
+}
+
+fn print_analysis_report(r: &PacketAnalysisReport) {
+    println!("=== Protocol Analysis: {} ===", r.session_id);
+    println!("  Total Packets    : {}", r.total_packets);
+    println!("  Directions       : {:?}", r.direction_counts);
+    println!("  Length Histogram : {:?}", r.length_histogram);
+    println!("  Report IDs       : {:?}", r.report_id_counts);
+    println!("  Top 2B Headers   : {:?}", r.top_2byte_headers);
+    println!("  Constant Offsets : {:?}", r.constant_byte_offsets);
+    println!("  Variable Offsets : {:?}", r.variable_byte_offsets);
+    if !r.checksum_candidates.is_empty() {
+        println!("  Checksum/CRC Candidates:");
+        for c in &r.checksum_candidates {
+            println!(
+                "    * {} ({}/{} matched): {}",
+                c.algorithm, c.matched_packets, c.evaluated_packets, c.note
+            );
+        }
+    }
+    if !r.correlated_pairs.is_empty() {
+        println!(
+            "  Correlated Request/Response Pairs ({}):",
+            r.correlated_pairs.len()
+        );
+        for p in &r.correlated_pairs {
+            println!(
+                "    #{} -> #{} (+{} ms): [{}] => [{}]",
+                p.request_seq, p.response_seq, p.latency_ms, p.request_hex, p.response_hex
+            );
+        }
+    }
+    for n in &r.notes {
+        println!("  Note: {n}");
+    }
+}
+
+fn print_diff_report(d: &CaptureDiffReport) {
+    println!(
+        "=== Capture Diff: {} ({} pkts) vs {} ({} pkts) ===",
+        d.baseline_session_id, d.baseline_packet_count, d.target_session_id, d.target_packet_count
+    );
+    println!("  Summary: {}", d.summary);
+    for delta in &d.byte_deltas {
+        println!(
+            "  Offset {:>2}: baseline={:02X?} target={:02X?} bitmask=0x{:02X}",
+            delta.offset, delta.baseline_values, delta.target_values, delta.changed_bit_mask
+        );
+    }
+}
+
+fn print_probe_reports(reports: &[ControlledProbeReport]) {
+    for r in reports {
+        println!(
+            "=== Controlled Probe [{}] MI={:?} (read_only={}) ===",
+            r.profile_name, r.interface_number, r.read_only_enforced
+        );
+        println!("  Path            : {}", r.device_path);
+        println!("  Captured Packets: {}", r.session.packets.len());
+        println!("  Constant Bytes  : {:?}", r.analysis.constant_byte_offsets);
+        println!("  Variable Bytes  : {:?}", r.analysis.variable_byte_offsets);
+        for p in &r.session.packets {
+            println!(
+                "    #{:02} [+{}ms] ID={:?} ({}B): {}",
+                p.seq, p.elapsed_ms, p.report_id, p.length, p.hex
+            );
+        }
+        for w in &r.warnings {
+            println!("  Warning: {w}");
+        }
+    }
 }
 
 fn print_device_list(devices: &[DeviceIdentity]) {
@@ -416,6 +846,133 @@ fn print_monitor_reports(sessions: &[MonitorReport]) {
     }
 }
 
+fn print_direct_usb_probe_report(report: &DirectUsbProbeReport) {
+    println!("=== Direct USB (WinUSB) Probe ===");
+    println!("  Path      : {}", report.device_path);
+    println!(
+        "  Interface : #{} Alt={} Class=0x{:02X}/0x{:02X}/0x{:02X} Endpoints={}",
+        report.interface_settings.interface_number,
+        report.interface_settings.alternate_setting,
+        report.interface_settings.interface_class,
+        report.interface_settings.interface_subclass,
+        report.interface_settings.interface_protocol,
+        report.interface_settings.num_endpoints
+    );
+    for pipe in &report.pipes {
+        let dir = if (pipe.pipe_id & 0x80) != 0 {
+            "IN"
+        } else {
+            "OUT"
+        };
+        println!(
+            "  Pipe      : 0x{:02X} ({dir}) {:?} MaxPkt={}B Interval={}",
+            pipe.pipe_id, pipe.pipe_type, pipe.max_packet_size, pipe.interval
+        );
+    }
+    for c in &report.control_outcomes {
+        if c.ok {
+            println!(
+                "  [CTRL OK]   {} -> {}B: {}",
+                c.label, c.transferred_bytes, c.hex
+            );
+        } else {
+            println!(
+                "  [CTRL FAIL] {} -> {}",
+                c.label,
+                c.error.as_deref().unwrap_or("unknown")
+            );
+        }
+    }
+    for p in &report.pipe_outcomes {
+        if p.timed_out {
+            println!(
+                "  [PIPE {}] 0x{:02X} -> TIMEOUT (0B)",
+                p.direction, p.pipe_id
+            );
+        } else if p.ok {
+            println!(
+                "  [PIPE {}] 0x{:02X} -> {}B: {}",
+                p.direction, p.pipe_id, p.transferred_bytes, p.hex
+            );
+        } else {
+            println!(
+                "  [PIPE {}] 0x{:02X} FAIL -> {}",
+                p.direction,
+                p.pipe_id,
+                p.error.as_deref().unwrap_or("unknown")
+            );
+        }
+    }
+}
+
+fn build_direct_usb_probe_request(args: &cli::UsbWinUsbProbeArgs) -> Result<DirectUsbProbeRequest> {
+    let iface = u16::from(args.mi.unwrap_or(0));
+    let mut control_reads = Vec::new();
+    if let Some(desc_len) = args.get_hid_descriptor_len {
+        control_reads.push((
+            format!("GET_DESCRIPTOR(HID_REPORT 0x22, IF={iface}, len={desc_len})"),
+            UsbSetupPacket::interface_get_descriptor(iface, 0x22, 0, desc_len),
+        ));
+    }
+    for spec in &args.get_reports {
+        let parts: Vec<&str> = spec.split(':').collect();
+        if parts.len() != 3 {
+            return Err(SystemCoreError::InvalidArgument(format!(
+                "Invalid --get-report '{spec}': expected <report_type>:<report_id_hex>:<length>"
+            )));
+        }
+        let rtype: u8 = parts[0].parse().map_err(|_| {
+            SystemCoreError::InvalidArgument(format!("Invalid report_type in '{spec}'"))
+        })?;
+        if !(1..=3).contains(&rtype) {
+            return Err(SystemCoreError::InvalidArgument(format!(
+                "Invalid HID report_type {rtype} in '{spec}': expected 1 (Input), 2 (Output), or 3 (Feature)"
+            )));
+        }
+        let rid = u8::from_str_radix(
+            parts[1].trim_start_matches("0x").trim_start_matches("0X"),
+            16,
+        )
+        .map_err(|_| SystemCoreError::InvalidArgument(format!("Invalid report_id in '{spec}'")))?;
+        let rlen: u16 = parts[2]
+            .parse()
+            .map_err(|_| SystemCoreError::InvalidArgument(format!("Invalid length in '{spec}'")))?;
+        control_reads.push((
+            format!("GET_REPORT(type={rtype}, id=0x{rid:02X}, len={rlen})"),
+            UsbSetupPacket::hid_get_report(iface, rtype, rid, rlen),
+        ));
+    }
+
+    let write_pipe = match (args.write_pipe, &args.write_hex) {
+        (Some(pipe), Some(hex)) => {
+            if !args.allow_write {
+                return Err(SystemCoreError::InvalidArgument(
+                    "Raw USB OUT pipe writes are disabled by default; pass --allow-write to explicitly authorize --write-pipe".to_string(),
+                ));
+            }
+            Some((pipe, parse_hex_bytes(hex)?))
+        }
+        (Some(_), None) => {
+            return Err(SystemCoreError::InvalidArgument(
+                "--write-pipe requires --write-hex".to_string(),
+            ));
+        }
+        (None, Some(_)) => {
+            return Err(SystemCoreError::InvalidArgument(
+                "--write-hex requires --write-pipe".to_string(),
+            ));
+        }
+        (None, None) => None,
+    };
+
+    Ok(DirectUsbProbeRequest {
+        control_reads,
+        write_pipe,
+        read_pipe: args.read_pipe.map(|p| (p, args.read_len)),
+        timeout: Duration::from_millis(args.timeout_ms),
+    })
+}
+
 fn truncate(s: &str, max_chars: usize) -> String {
     if s.chars().count() <= max_chars {
         s.to_string()
@@ -423,5 +980,48 @@ fn truncate(s: &str, max_chars: usize) -> String {
         let mut out: String = s.chars().take(max_chars.saturating_sub(3)).collect();
         out.push_str("...");
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn winusb_probe_request_enforces_allow_write_and_validates_get_report_specs() {
+        let parsed = Cli::try_parse_from([
+            "system-core",
+            "usb",
+            "winusb-probe",
+            "--vid",
+            "1234",
+            "--pid",
+            "5678",
+            "--mi",
+            "3",
+            "--write-pipe",
+            "04",
+            "--write-hex",
+            "01 02",
+        ])
+        .unwrap();
+        let Commands::Usb {
+            action: UsbAction::WinusbProbe(args),
+        } = parsed.command
+        else {
+            panic!("Expected WinusbProbe");
+        };
+        // Without --allow-write, raw pipe writes must be rejected.
+        assert!(build_direct_usb_probe_request(&args).is_err());
+
+        // With --allow-write, request builds cleanly.
+        let mut allowed = args;
+        allowed.allow_write = true;
+        let req = build_direct_usb_probe_request(&allowed).unwrap();
+        assert_eq!(req.write_pipe, Some((0x04, vec![0x01, 0x02])));
+
+        // Invalid report_type (e.g. 9) must be rejected.
+        allowed.get_reports = vec!["9:BC:16".to_string()];
+        assert!(build_direct_usb_probe_request(&allowed).is_err());
     }
 }

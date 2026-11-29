@@ -479,6 +479,45 @@ mod tests {
         assert_eq!(parsed.input_reports[2].fields[0].usage_page, 0xFF02);
     }
 
+    /// Verbatim 99-byte USB wire HID Report Descriptor captured from Gamepower ULTIMA Interface 4
+    /// via USBPcap hotplug enumeration (`GET_DESCRIPTOR(HID Report 0x22)`, Frame #59).
+    const ULTIMA_IF4_WIRE_DESCRIPTOR: &[u8] = &[
+        0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x03, 0x15, 0x00, 0x25, 0x01, 0x09, 0xE9, 0x09,
+        0xEA, 0x09, 0xE2, 0x09, 0xCD, 0x09, 0xB5, 0x09, 0xB6, 0x09, 0xB3, 0x09, 0xB7, 0x09, 0xCA,
+        0x09, 0xCB, 0x09, 0xCC, 0x09, 0xE0, 0x0A, 0x50, 0x01, 0x0A, 0x51, 0x01, 0x09, 0xB0, 0x09,
+        0xB1, 0x75, 0x01, 0x95, 0x10, 0x81, 0x42, 0x06, 0x02, 0xFF, 0x09, 0x01, 0x85, 0xBC, 0x75,
+        0x08, 0x95, 0x0F, 0x09, 0x10, 0x81, 0x02, 0x75, 0x08, 0x95, 0x0F, 0x09, 0x10, 0x91, 0x02,
+        0x06, 0x02, 0xFF, 0x09, 0x01, 0x85, 0xFD, 0x75, 0x08, 0x95, 0x1F, 0x09, 0x10, 0x81, 0x02,
+        0x75, 0x08, 0x95, 0x1F, 0x09, 0x10, 0x91, 0x02, 0xC0,
+    ];
+
+    #[test]
+    fn wire_99b_and_hidapi_136b_ultima_if4_descriptors_yield_identical_report_surface() {
+        let wire = parse_hid_report_descriptor(ULTIMA_IF4_WIRE_DESCRIPTOR).unwrap();
+        let hidapi = parse_hid_report_descriptor(ULTIMA_IF4_DESCRIPTOR).unwrap();
+
+        assert_eq!(wire.raw_length, 99);
+        assert_eq!(hidapi.raw_length, 136);
+        assert_eq!(wire.top_level_usage_page, hidapi.top_level_usage_page);
+        assert_eq!(wire.top_level_usage, hidapi.top_level_usage);
+        assert_eq!(wire.input_report_ids(), vec![0x03, 0xBC, 0xFD]);
+        assert_eq!(wire.input_report_ids(), hidapi.input_report_ids());
+        assert_eq!(wire.output_report_ids(), vec![0xBC, 0xFD]);
+        assert_eq!(wire.output_report_ids(), hidapi.output_report_ids());
+        assert!(wire.feature_reports.is_empty());
+
+        for (w, h) in wire.input_reports.iter().zip(hidapi.input_reports.iter()) {
+            assert_eq!(w.report_id, h.report_id);
+            assert_eq!(w.payload_byte_length, h.payload_byte_length);
+            assert_eq!(w.windows_buffer_length, h.windows_buffer_length);
+        }
+        for (w, h) in wire.output_reports.iter().zip(hidapi.output_reports.iter()) {
+            assert_eq!(w.report_id, h.report_id);
+            assert_eq!(w.payload_byte_length, h.payload_byte_length);
+            assert_eq!(w.windows_buffer_length, h.windows_buffer_length);
+        }
+    }
+
     #[test]
     fn parses_multi_report_explicit_ids_and_lengths() {
         // Synthetic descriptor modeled after Consumer Control + vendor reports 0x03, 0xBC, 0xFD
@@ -559,5 +598,20 @@ mod tests {
 
         // Invalid explicit Report ID 0
         assert!(parse_hid_report_descriptor(&[0x85, 0x00]).is_err());
+
+        // Reserved item type 3 (bits 3..2 == 11 -> 0x0C)
+        assert!(parse_hid_report_descriptor(&[0x0C]).is_err());
+
+        // Global Push stack overflow (> 32 nested pushes)
+        let mut stack_overflow = vec![0xA4u8; 33];
+        stack_overflow.push(0xC0);
+        assert!(parse_hid_report_descriptor(&stack_overflow).is_err());
+
+        // Collection depth overflow (> 64 nested collections)
+        let mut col_overflow = Vec::new();
+        for _ in 0..65 {
+            col_overflow.extend_from_slice(&[0xA1, 0x01]);
+        }
+        assert!(parse_hid_report_descriptor(&col_overflow).is_err());
     }
 }

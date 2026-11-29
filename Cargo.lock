@@ -384,6 +384,7 @@ dependencies = [
  "system-core",
  "system-diagnostics",
  "system-discovery",
+ "system-protocol",
 ]
 
 [[package]]
@@ -411,7 +412,6 @@ dependencies = [
  "system-core",
  "system-devices",
  "system-discovery",
- "system-platform-windows",
  "system-protocol",
  "system-transport",
  "tracing",
@@ -426,6 +426,7 @@ dependencies = [
  "system-core",
  "system-devices",
  "system-platform-windows",
+ "system-protocol",
  "tracing",
 ]
 

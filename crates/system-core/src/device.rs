@@ -299,17 +299,19 @@ pub fn parse_interface_number_from_pnp_id(pnp_id: &str) -> Option<i32> {
 }
 
 fn extract_hex_after(haystack: &str, marker: &str, digits: usize) -> Option<u16> {
-    let pos = haystack.find(marker)?;
-    let tail = &haystack[pos + marker.len()..];
-    if tail.len() < digits {
-        return None;
+    let mut search_from = 0usize;
+    while let Some(rel_pos) = haystack[search_from..].find(marker) {
+        let start = search_from + rel_pos + marker.len();
+        let tail = &haystack[start..];
+        if let Some(slice) = tail.get(..digits)
+            && slice.bytes().all(|b| b.is_ascii_hexdigit())
+            && let Ok(val) = u16::from_str_radix(slice, 16)
+        {
+            return Some(val);
+        }
+        search_from = start;
     }
-    let slice = &tail[..digits];
-    if slice.chars().all(|c| c.is_ascii_hexdigit()) {
-        u16::from_str_radix(slice, 16).ok()
-    } else {
-        None
-    }
+    None
 }
 
 #[cfg(test)]
@@ -341,6 +343,13 @@ mod tests {
             (Some(0x05D6), Some(0x000A))
         );
         assert_eq!(parse_interface_number_from_pnp_id(bt_id), None);
+
+        // Must never panic on non-ASCII UTF-8 bytes after VID_/PID_ markers and must skip false prefix matches.
+        assert_eq!(parse_vid_pid_from_pnp_id("VID_éé&PID_üü"), (None, None));
+        assert_eq!(
+            parse_vid_pid_from_pnp_id(r"INVALID_FOO\VID_0600&PID_036C"),
+            (Some(0x0600), Some(0x036C))
+        );
     }
 
     #[test]

@@ -12,7 +12,9 @@ use system_protocol::{
     ParsedHidDescriptor, WindowsBufferObservation, analyze_windows_report_bytes, format_hex,
     parse_hid_report_descriptor,
 };
-use system_transport::{WindowsHidTransport, read_hidapi_reconstructed_descriptor};
+use system_transport::{
+    WindowsHidTransport, inspect_hid_interface_metadata, read_hidapi_reconstructed_descriptor,
+};
 use tracing::{debug, info, warn};
 
 /// Report IDs discovered natively from Windows `HidP_GetButtonCaps`/`HidP_GetValueCaps`.
@@ -146,20 +148,16 @@ pub fn inspect_hid_descriptors(
         };
         let mi = dev.hid.as_ref().and_then(|h| h.interface_number);
 
-        let (win32_caps, win32_report_ids) =
-            match system_platform_windows::inspect_hid_device_path(&path, mi) {
-                Ok(meta) => (
-                    meta.interface_info,
-                    meta.report_ids
-                        .into_iter()
-                        .map(|g| ReportIdGroup {
-                            kind: g.kind,
-                            report_ids: g.report_ids,
-                        })
-                        .collect(),
-                ),
-                Err(_) => (dev.hid.clone().unwrap_or_default(), Vec::new()),
-            };
+        let (win32_caps, win32_report_ids) = match inspect_hid_interface_metadata(&path, mi) {
+            Ok(meta) => (
+                meta.interface_info,
+                meta.report_id_groups
+                    .into_iter()
+                    .map(|(kind, report_ids)| ReportIdGroup { kind, report_ids })
+                    .collect(),
+            ),
+            Err(_) => (dev.hid.clone().unwrap_or_default(), Vec::new()),
+        };
 
         match read_hidapi_reconstructed_descriptor(&path) {
             Ok(raw_desc) => {
@@ -250,12 +248,9 @@ pub fn monitor_hid_device(
         match WindowsHidTransport::open(path, mi) {
             Ok(mut transport) => {
                 let native_ids: Vec<ReportIdGroup> = transport
-                    .native_report_ids()
-                    .iter()
-                    .map(|g| ReportIdGroup {
-                        kind: g.kind,
-                        report_ids: g.report_ids.clone(),
-                    })
+                    .report_id_groups()
+                    .into_iter()
+                    .map(|(kind, report_ids)| ReportIdGroup { kind, report_ids })
                     .collect();
                 let report = monitor_transport(&mut transport, &native_ids, options, cancel);
                 sessions.push(report);
@@ -580,7 +575,13 @@ pub fn export_device_diagnostics(
                 duration: Duration::from_secs(listen_seconds),
                 ..Default::default()
             };
-            monitor_hid_device(discovery, v, p, &opts, cancel).unwrap_or_default()
+            match monitor_hid_device(discovery, v, p, &opts, cancel) {
+                Ok(sessions) => sessions,
+                Err(err) => {
+                    warn!(vid = v, pid = p, error = %err, "HID monitoring failed during diagnostic export");
+                    Vec::new()
+                }
+            }
         }
         _ => Vec::new(),
     };
