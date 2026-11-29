@@ -1,6 +1,7 @@
 use crate::capability::CapabilityMap;
 use crate::device::{DescriptorSource, DeviceFilter, DeviceIdentity, HidInterfaceInfo};
 use crate::error::Result;
+use crate::usb::UsbTransferType;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -84,6 +85,101 @@ pub trait DeviceProfile: Send + Sync {
 
     /// Optional research or safety notes attached to inspection and diagnostic exports.
     fn diagnostic_notes(&self, device: &DeviceIdentity) -> Vec<String>;
+}
+
+/// Standard 8-byte USB Control Transfer SETUP packet (pure domain model, OS-independent).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsbSetupPacket {
+    pub request_type: u8,
+    pub request: u8,
+    pub value: u16,
+    pub index: u16,
+    pub length: u16,
+}
+
+impl UsbSetupPacket {
+    /// Builds a standard HID Class `GET_REPORT` IN control transfer (`bmRequestType = 0xA1`, `bRequest = 0x01`).
+    /// `report_type`: `1` = Input, `2` = Output, `3` = Feature.
+    #[must_use]
+    pub const fn hid_get_report(
+        interface_number: u16,
+        report_type: u8,
+        report_id: u8,
+        length: u16,
+    ) -> Self {
+        Self {
+            request_type: 0xA1,
+            request: 0x01,
+            value: ((report_type as u16) << 8) | (report_id as u16),
+            index: interface_number,
+            length,
+        }
+    }
+
+    /// Builds a standard USB `GET_DESCRIPTOR` IN control transfer to an interface (`bmRequestType = 0x81`, `bRequest = 0x06`).
+    #[must_use]
+    pub const fn interface_get_descriptor(
+        interface_number: u16,
+        descriptor_type: u8,
+        descriptor_index: u8,
+        length: u16,
+    ) -> Self {
+        Self {
+            request_type: 0x81,
+            request: 0x06,
+            value: ((descriptor_type as u16) << 8) | (descriptor_index as u16),
+            index: interface_number,
+            length,
+        }
+    }
+}
+
+/// Active USB interface descriptor metadata reported by a direct USB transport.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsbInterfaceSettings {
+    pub interface_number: u8,
+    pub alternate_setting: u8,
+    pub num_endpoints: u8,
+    pub interface_class: u8,
+    pub interface_subclass: u8,
+    pub interface_protocol: u8,
+}
+
+/// Active USB endpoint/pipe metadata reported by a direct USB transport.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsbPipeInfo {
+    pub pipe_id: u8,
+    pub pipe_type: UsbTransferType,
+    pub max_packet_size: u16,
+    pub interval: u8,
+}
+
+/// Abstract direct USB transport (e.g. WinUSB or mock) providing exact-length EP0 control
+/// transfers and raw pipe I/O with timeout and cancellation support.
+pub trait DirectUsbTransport: Send {
+    fn device_path(&self) -> &str;
+    fn interface_settings(&self) -> Result<UsbInterfaceSettings>;
+    fn query_pipes(&self) -> Result<Vec<UsbPipeInfo>>;
+    fn control_transfer(
+        &mut self,
+        setup: UsbSetupPacket,
+        buffer: &mut [u8],
+        timeout: Duration,
+    ) -> Result<usize>;
+    fn read_pipe(
+        &mut self,
+        pipe_id: u8,
+        buffer: &mut [u8],
+        timeout: Duration,
+        cancel: &AtomicBool,
+    ) -> Result<Option<usize>>;
+    fn write_pipe(
+        &mut self,
+        pipe_id: u8,
+        data: &[u8],
+        timeout: Duration,
+        cancel: &AtomicBool,
+    ) -> Result<usize>;
 }
 
 /// Generic codec trait for encoding/decoding protocol frames cleanly separated from transport I/O.

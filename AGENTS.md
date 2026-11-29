@@ -11,9 +11,9 @@ This file defines mandatory permanent engineering, safety, and architectural rul
   - `system-transport`: Communication channel implementations (Win32 overlapped HID, HIDAPI, mock transports). No vendor device policies.
   - `system-protocol`: Wire-format codecs, HID report descriptor parser, packet framing, and report validation. No OS handles or vendor profiles.
   - `system-devices`: Device and vendor profiles implementing core traits via a registry. Adding a new device MUST NOT require modifying existing device implementations or core infrastructure.
-  - `system-diagnostics`: Structured logging, packet capture, read-only probing, and JSON diagnostics export.
+  - `system-diagnostics`: Structured logging, packet capture, read-only probing, and JSON diagnostics export. Must access platform capabilities through `system-discovery` and `system-transport`, never directly importing `system-platform-windows`.
   - `system-cli`: Argument parsing and user-facing output only. Keep all engine logic in library crates so future GUI frontends (e.g., Tauri + React) can reuse the exact same APIs.
-- Never leak vendor-specific quirks, magic bytes, or device workarounds into `system-core`, `system-discovery`, `system-transport`, or `system-platform-windows`.
+- Never leak vendor-specific quirks, magic bytes, hardcoded profile branches, or device workarounds into `system-core`, `system-discovery`, `system-transport`, `system-diagnostics`, `system-cli`, or `system-platform-windows`.
 
 ## 2. Rust Coding Standards
 
@@ -56,7 +56,7 @@ This file defines mandatory permanent engineering, safety, and architectural rul
 
 - Every change MUST pass:
   - `cargo fmt --all -- --check`
-  - `cargo check --workspace`
+  - `cargo check --workspace --all-targets`
   - `cargo clippy --workspace --all-targets -- -D warnings`
   - `cargo test --workspace`
   - `cargo build --workspace`

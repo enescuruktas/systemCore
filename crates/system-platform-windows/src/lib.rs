@@ -11,6 +11,10 @@ pub mod hid;
 pub mod raii;
 #[cfg(windows)]
 pub mod setupapi;
+#[cfg(windows)]
+pub mod usb;
+#[cfg(windows)]
+pub mod winusb;
 
 #[cfg(windows)]
 pub use audio::enumerate_audio_endpoints;
@@ -18,3 +22,12 @@ pub use audio::enumerate_audio_endpoints;
 pub use hid::{HidNativeMetadata, HidReportIdDescriptor, Win32HidDevice, inspect_hid_device_path};
 #[cfg(windows)]
 pub use setupapi::{enumerate_bluetooth_devices, enumerate_hid_interfaces, enumerate_usb_devices};
+#[cfg(windows)]
+pub use usb::{
+    RawUsbPortDevice, RawUsbTopology, enumerate_usb_topology_raw, try_get_raw_hid_report_descriptor,
+};
+#[cfg(windows)]
+pub use winusb::{
+    WinUsbDevice, WinUsbHandle, enumerate_winusb_interface_paths, find_winusb_device_paths,
+    parse_guid,
+};

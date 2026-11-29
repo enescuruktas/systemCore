@@ -2,8 +2,10 @@ use std::ffi::CString;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 use system_core::traits::RawDescriptor;
-use system_core::{DescriptorSource, HidInterfaceInfo, HidTransport, Result, SystemCoreError};
-use system_platform_windows::Win32HidDevice;
+use system_core::{
+    DescriptorSource, HidInterfaceInfo, HidReportKind, HidTransport, Result, SystemCoreError,
+};
+use system_platform_windows::{Win32HidDevice, inspect_hid_device_path};
 use tracing::debug;
 
 /// Maximum HID report descriptor size per USB HID / HIDAPI specification (`HID_API_MAX_REPORT_DESCRIPTOR_SIZE`).
@@ -48,9 +50,39 @@ impl WindowsHidTransport {
         self.streaming_enabled
     }
 
-    pub fn native_report_ids(&self) -> &[system_platform_windows::HidReportIdDescriptor] {
-        &self.device.metadata().report_ids
+    pub fn report_id_groups(&self) -> Vec<(HidReportKind, Vec<u8>)> {
+        self.device
+            .metadata()
+            .report_ids
+            .iter()
+            .map(|g| (g.kind, g.report_ids.clone()))
+            .collect()
     }
+}
+
+/// Transport-level HID interface metadata decoupled from Windows-specific structs.
+#[derive(Debug, Clone)]
+pub struct HidInterfaceMetadata {
+    pub interface_info: HidInterfaceInfo,
+    pub report_id_groups: Vec<(HidReportKind, Vec<u8>)>,
+}
+
+/// Inspects native Windows HID caps and report ID groups for a device path without
+/// leaking platform-specific metadata types into higher diagnostic layers.
+pub fn inspect_hid_interface_metadata(
+    device_path: &str,
+    interface_number: Option<i32>,
+) -> Result<HidInterfaceMetadata> {
+    let meta = inspect_hid_device_path(device_path, interface_number)?;
+    let report_id_groups = meta
+        .report_ids
+        .into_iter()
+        .map(|g| (g.kind, g.report_ids))
+        .collect();
+    Ok(HidInterfaceMetadata {
+        interface_info: meta.interface_info,
+        report_id_groups,
+    })
 }
 
 impl HidTransport for WindowsHidTransport {

@@ -6,16 +6,15 @@ license.workspace = true
 
 [dependencies]
 serde.workspace = true
+serde_json.workspace = true
 system-core.workspace = true
 system-discovery.workspace = true
-system-platform-windows.workspace = true
 system-protocol.workspace = true
 system-transport.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 system-devices.workspace = true
 
 [lints]

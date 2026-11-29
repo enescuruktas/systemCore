@@ -61,6 +61,7 @@ pub struct Win32HidDevice {
     device_path: String,
     handle: SafeHandle,
     metadata: HidNativeMetadata,
+    can_read: bool,
     can_write: bool,
 }
 
@@ -83,6 +84,7 @@ impl Win32HidDevice {
             device_path: device_path.to_string(),
             handle,
             metadata,
+            can_read: true,
             can_write,
         })
     }
@@ -96,6 +98,7 @@ impl Win32HidDevice {
             device_path: device_path.to_string(),
             handle,
             metadata,
+            can_read: false,
             can_write: false,
         })
     }
@@ -106,6 +109,10 @@ impl Win32HidDevice {
 
     pub fn metadata(&self) -> &HidNativeMetadata {
         &self.metadata
+    }
+
+    pub fn can_read(&self) -> bool {
+        self.can_read
     }
 
     pub fn can_write(&self) -> bool {
@@ -121,6 +128,12 @@ impl Win32HidDevice {
         timeout: Duration,
         cancel: &AtomicBool,
     ) -> Result<Option<Vec<u8>>> {
+        if !self.can_read {
+            return Err(SystemCoreError::AccessDenied(
+                "HID handle was opened in query-only mode without overlapped read permission"
+                    .to_string(),
+            ));
+        }
         if cancel.load(Ordering::Relaxed) {
             return Err(SystemCoreError::Cancelled(
                 "Read cancelled before issuing Win32 ReadFile".to_string(),
@@ -153,17 +166,24 @@ impl Win32HidDevice {
         let mut bytes_read: u32 = 0;
 
         // SAFETY: `buffer` and `overlapped` stay alive until the I/O completes or is explicitly
-        // cancelled and waited on via `GetOverlappedResult(..., true)`.
+        // cancelled and waited on via `GetOverlappedResult(..., true)`. Passing `None` for
+        // `lpNumberOfBytesRead` follows MSDN overlapped ReadFile guidance.
         let read_res = unsafe {
             ReadFile(
                 self.handle.raw(),
                 Some(&mut buffer),
-                Some(&mut bytes_read),
+                None,
                 Some(&mut overlapped),
             )
         };
 
         if read_res.is_ok() {
+            // SAFETY: Overlapped read completed synchronously; query transferred byte count.
+            unsafe { GetOverlappedResult(self.handle.raw(), &overlapped, &mut bytes_read, false) }
+                .map_err(|_| {
+                    let err = unsafe { GetLastError() };
+                    map_win32_error("GetOverlappedResult(ReadFile)", err)
+                })?;
             buffer.truncate(bytes_read as usize);
             return Ok(Some(buffer));
         }
@@ -190,7 +210,7 @@ impl Win32HidDevice {
             }
 
             let remaining = deadline.saturating_duration_since(now);
-            let slice_ms = remaining.as_millis().min(50) as u32;
+            let slice_ms = (remaining.as_millis().min(50) as u32).max(1);
 
             // SAFETY: Waiting on valid event handle for bounded slice.
             let wait = unsafe { WaitForSingleObject(event.raw(), slice_ms) };
@@ -321,16 +341,19 @@ impl Win32HidDevice {
         let mut bytes_written: u32 = 0;
 
         // SAFETY: `data` and `overlapped` remain alive until completion or cancellation.
-        let write_res = unsafe {
-            WriteFile(
-                self.handle.raw(),
-                Some(data),
-                Some(&mut bytes_written),
-                Some(&mut overlapped),
-            )
-        };
+        // Passing `None` for `lpNumberOfBytesWritten` follows MSDN overlapped WriteFile guidance.
+        let write_res =
+            unsafe { WriteFile(self.handle.raw(), Some(data), None, Some(&mut overlapped)) };
 
         if write_res.is_ok() {
+            // SAFETY: Overlapped write completed synchronously; query exact byte count.
+            unsafe {
+                GetOverlappedResult(self.handle.raw(), &overlapped, &mut bytes_written, false)
+            }
+            .map_err(|_| {
+                let err = unsafe { GetLastError() };
+                map_win32_error("GetOverlappedResult(WriteFile)", err)
+            })?;
             return Ok(bytes_written as usize);
         }
 
