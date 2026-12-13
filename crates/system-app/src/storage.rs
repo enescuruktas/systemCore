@@ -85,6 +85,14 @@ struct MigrationMarker {
     copied_backups: usize,
 }
 
+/// User-approved local executable pinned by SHA-256 hash for shortcut launch actions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovedProgram {
+    pub path: String,
+    pub sha256: String,
+}
+
 /// Atomic, size-bounded local JSON persistence under `%LOCALAPPDATA%/SystemCore/`.
 pub struct LocalAppStore {
     root: PathBuf,
@@ -131,14 +139,14 @@ impl LocalAppStore {
         Ok(())
     }
 
-    /// User-approved application paths for shortcut launch actions (append-only list).
-    pub fn load_programs(&self) -> Vec<String> {
+    /// User-approved application paths pinned by SHA-256 for shortcut launch actions.
+    pub fn load_programs(&self) -> Vec<ApprovedProgram> {
         read_bounded_string(&self.root.join("programs.json"), MAX_RECORD_BYTES)
             .ok()
             .and_then(|raw| serde_json::from_str(&raw).ok())
             .unwrap_or_default()
     }
-    pub fn save_programs(&self, programs: &[String]) -> AppResult<()> {
+    pub fn save_programs(&self, programs: &[ApprovedProgram]) -> AppResult<()> {
         write_atomic_json(&self.root.join("programs.json"), &programs)
     }
     pub fn load_preferences(&self) -> AppResult<UserPreferences> {

@@ -252,6 +252,38 @@ pub struct PcapDissectionReport {
     pub analysis: PacketAnalysisReport,
 }
 
+/// Validates and normalizes a `.pcap`/`.pcapng`/`.cap` input path before passing it to `tshark`.
+fn validate_pcap_input_path(pcap_path: &Path) -> Result<std::path::PathBuf> {
+    let canonical = std::fs::canonicalize(pcap_path)
+        .map_err(|e| SystemCoreError::InvalidArgument(format!("Invalid pcap input path: {e}")))?;
+    if !canonical.is_file() {
+        return Err(SystemCoreError::InvalidArgument(
+            "pcap input path must reference a regular file".to_string(),
+        ));
+    }
+    let ext_ok = canonical
+        .extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|e| {
+            e.eq_ignore_ascii_case("pcap")
+                || e.eq_ignore_ascii_case("pcapng")
+                || e.eq_ignore_ascii_case("cap")
+        });
+    if !ext_ok {
+        return Err(SystemCoreError::InvalidArgument(
+            "pcap input path must have .pcap, .pcapng, or .cap extension".to_string(),
+        ));
+    }
+    let raw = canonical.to_string_lossy();
+    let normalized = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    if normalized.is_empty() || normalized.starts_with('-') {
+        return Err(SystemCoreError::InvalidArgument(
+            "pcap input path is invalid for tshark invocation".to_string(),
+        ));
+    }
+    Ok(std::path::PathBuf::from(normalized))
+}
+
 /// Dynamically discovers all `(usb.bus_id, usb.device_address)` pairs in a `.pcap`/`.pcapng`
 /// file matching `vid` and `pid` across hotplug address changes.
 pub fn resolve_pcap_addresses_for_vid_pid(
@@ -259,6 +291,7 @@ pub fn resolve_pcap_addresses_for_vid_pid(
     vid: u16,
     pid: u16,
 ) -> Result<Vec<(u16, u16)>> {
+    let safe_pcap = validate_pcap_input_path(pcap_path)?;
     let tools = detect_capture_tools();
     let tshark = tools
         .tshark_path
@@ -271,7 +304,7 @@ pub fn resolve_pcap_addresses_for_vid_pid(
     let output = Command::new(&tshark)
         .args([
             "-r",
-            &pcap_path.to_string_lossy(),
+            &safe_pcap.to_string_lossy(),
             "-Y",
             &filter,
             "-T",
@@ -445,10 +478,11 @@ pub fn dissect_usbpcap_via_tshark(
     }
     let data_filter = data_clauses.join(" && ");
 
+    let safe_pcap = validate_pcap_input_path(pcap_path)?;
     let output = Command::new(&tshark)
         .args([
             "-r",
-            &pcap_path.to_string_lossy(),
+            &safe_pcap.to_string_lossy(),
             "-Y",
             &data_filter,
             "-T",
@@ -529,10 +563,11 @@ fn extract_control_and_hid_descriptors_via_tshark(
     }
     let filter = clauses.join(" && ");
 
+    let safe_pcap = validate_pcap_input_path(pcap_path)?;
     let output = Command::new(tshark)
         .args([
             "-r",
-            &pcap_path.to_string_lossy(),
+            &safe_pcap.to_string_lossy(),
             "-Y",
             &filter,
             "-T",

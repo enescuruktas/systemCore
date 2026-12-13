@@ -1,38 +1,121 @@
 //! Desktop-only playback. The physical special-key listener is the sole trigger.
+use crate::storage::ApprovedProgram;
 use crate::{AppError, AppResult};
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration, Instant};
 use system_core::adapter::{MacroStep, SoftwareAction};
+use system_core::sha256_hex;
+
+/// Upper bound for executable hashing to prevent unbounded memory allocation.
+const MAX_EXECUTABLE_BYTES: u64 = 128 * 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ApprovedProgramEntry {
+    path: PathBuf,
+    sha256: String,
+}
 
 #[derive(Default)]
-pub(crate) struct Programs(Mutex<Vec<PathBuf>>, AtomicBool);
+pub(crate) struct Programs(Mutex<Vec<ApprovedProgramEntry>>, AtomicBool);
 
-fn valid_program(path: &std::path::Path) -> bool {
-    matches!(path.components().next(), Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
-        && path
-            .extension()
-            .is_some_and(|s| s.eq_ignore_ascii_case("exe"))
+fn is_valid_sha256_hex(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn is_temp_location(path: &Path) -> bool {
+    let lower = path.to_string_lossy().to_ascii_lowercase();
+    if lower.contains(r"\appdata\local\temp\") || lower.contains(r"\windows\temp\") {
+        return true;
+    }
+    for var in ["TEMP", "TMP"] {
+        if let Some(dir) = std::env::var_os(var) {
+            let mut prefix = PathBuf::from(dir).to_string_lossy().to_ascii_lowercase();
+            if !prefix.ends_with('\\') {
+                prefix.push('\\');
+            }
+            if !prefix.is_empty() && lower.starts_with(&prefix) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn valid_program(path: &Path) -> bool {
+    let mut comps = path.components();
+    let has_disk_prefix = matches!(
+        comps.next(),
+        Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_))
+    );
+    let has_root_dir = matches!(comps.next(), Some(Component::RootDir));
+    if !has_disk_prefix || !has_root_dir {
+        return false;
+    }
+    if comps.any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
+        return false;
+    }
+    path.extension()
+        .is_some_and(|s| s.eq_ignore_ascii_case("exe"))
+        && !is_temp_location(path)
+}
+
+fn hash_executable(path: &Path) -> AppResult<String> {
+    let meta = fs::symlink_metadata(path).map_err(|_| {
+        AppError::InvalidRequest("Uygulama dosyası doğrulanamadı. Yeniden seçip onaylayın".into())
+    })?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(AppError::InvalidRequest(
+            "Sembolik bağlantılar veya geçersiz dosyalar başlatılamaz".into(),
+        ));
+    }
+    if meta.len() == 0 || meta.len() > MAX_EXECUTABLE_BYTES {
+        return Err(AppError::InvalidRequest(
+            "Uygulama dosyası boyutu güvenlik sınırları dışında".into(),
+        ));
+    }
+    let bytes = fs::read(path).map_err(|_| {
+        AppError::InvalidRequest("Uygulama dosyası okunamadı. Yeniden seçip onaylayın".into())
+    })?;
+    Ok(sha256_hex(&bytes))
+}
+
+fn verify_approved_entry(entry: &ApprovedProgramEntry) -> bool {
+    valid_program(&entry.path)
+        && is_valid_sha256_hex(&entry.sha256)
+        && hash_executable(&entry.path)
+            .is_ok_and(|actual| actual.eq_ignore_ascii_case(&entry.sha256))
 }
 
 impl Programs {
-    /// Loads the user-approved application list once. Entries are revalidated.
+    /// Loads the user-approved application list once. Entries are revalidated and must carry a SHA-256 pin.
     pub(crate) fn ensure_loaded(&self, store: &crate::storage::LocalAppStore) {
         if self.1.swap(true, Ordering::AcqRel) {
             return;
         }
         let loaded = store.load_programs();
         if let Ok(mut list) = self.0.lock() {
-            for p in loaded
-                .into_iter()
-                .map(PathBuf::from)
-                .filter(|p| valid_program(p))
-            {
-                if list.len() < 64 && !list.contains(&p) {
-                    list.push(p);
+            for item in loaded {
+                let path = PathBuf::from(item.path);
+                if !valid_program(&path) || !is_valid_sha256_hex(&item.sha256) {
+                    continue;
+                }
+                let entry = ApprovedProgramEntry {
+                    path,
+                    sha256: item.sha256.to_ascii_lowercase(),
+                };
+                if list.len() < 64
+                    && !list.iter().any(|e| {
+                        e.path
+                            .as_os_str()
+                            .eq_ignore_ascii_case(entry.path.as_os_str())
+                    })
+                {
+                    list.push(entry);
                 }
             }
         }
@@ -45,11 +128,13 @@ impl crate::SystemCoreApp {
         let Some(path) = system_platform_windows::keyboard_output::choose_program() else {
             return Ok(None);
         };
-        if !valid_program(&path) || !path.is_file() {
+        if !valid_program(&path) {
             return Err(AppError::InvalidRequest(
-                "Yerel bir Windows uygulaması (.exe) seçin".into(),
+                "Geçerli bir yerel Windows uygulaması (.exe) seçin (geçici dizinler ve göreli yollar engellenir)"
+                    .into(),
             ));
         }
+        let sha256 = hash_executable(&path)?;
         self.shortcut.programs.ensure_loaded(self.store());
         let label = path
             .file_name()
@@ -64,22 +149,29 @@ impl crate::SystemCoreApp {
             .map_err(|_| AppError::Platform("Uygulama seçici kullanılamıyor".into()))?;
         let id = match list
             .iter()
-            .position(|p| p.as_os_str().eq_ignore_ascii_case(path.as_os_str()))
+            .position(|p| p.path.as_os_str().eq_ignore_ascii_case(path.as_os_str()))
         {
-            Some(i) => i,
+            Some(i) => {
+                // Explicit user re-selection reapproves an updated executable hash.
+                list[i].sha256 = sha256;
+                i
+            }
             None if list.len() >= 64 => {
                 return Err(AppError::InvalidRequest(
                     "En fazla 64 uygulama kaydedilebilir".into(),
                 ));
             }
             None => {
-                list.push(path);
+                list.push(ApprovedProgramEntry { path, sha256 });
                 list.len() - 1
             }
         };
-        let saved: Vec<String> = list
+        let saved: Vec<ApprovedProgram> = list
             .iter()
-            .map(|p| p.to_string_lossy().into_owned())
+            .map(|p| ApprovedProgram {
+                path: p.path.to_string_lossy().into_owned(),
+                sha256: p.sha256.clone(),
+            })
             .collect();
         drop(list);
         self.store().save_programs(&saved)?;
@@ -115,11 +207,31 @@ fn vk(usage: u8) -> Option<u16> {
         _ => return None,
     })
 }
+
+fn is_unsafe_system_chord(held: &[u16]) -> bool {
+    const VK_SHIFT: u16 = 0x10;
+    const VK_CONTROL: u16 = 0x11;
+    const VK_MENU: u16 = 0x12;
+    const VK_ESCAPE: u16 = 0x1B;
+    const VK_DELETE: u16 = 0x2E;
+    const VK_L: u16 = 0x4C;
+    const VK_R: u16 = 0x52;
+    const VK_X: u16 = 0x58;
+    const VK_LWIN: u16 = 0x5B;
+
+    let has = |k: u16| held.contains(&k);
+    // Block high-risk OS shell/security chords while preserving standard user shortcuts.
+    (has(VK_LWIN) && (has(VK_R) || has(VK_X) || has(VK_L)))
+        || (has(VK_CONTROL) && has(VK_SHIFT) && has(VK_ESCAPE))
+        || (has(VK_CONTROL) && has(VK_MENU) && has(VK_DELETE))
+}
+
 #[derive(Clone, Debug)]
 enum Event {
     Key(u16, bool),
     Delay(u16),
 }
+
 fn compile(steps: &[MacroStep], repeat: u8) -> AppResult<Vec<Event>> {
     let invalid = || {
         AppError::InvalidRequest(
@@ -145,6 +257,12 @@ fn compile(steps: &[MacroStep], repeat: u8) -> AppResult<Vec<Event>> {
                     return Err(invalid());
                 }
                 held.push(code);
+                if is_unsafe_system_chord(&held) {
+                    return Err(AppError::InvalidRequest(
+                        "Güvenlik nedeniyle bu sistem kısayolu (Win+R, Win+X, Win+L, Ctrl+Shift+Esc, Ctrl+Alt+Del) makrolarda engellenmiştir"
+                            .into(),
+                    ));
+                }
                 key |= hid_usage < 224;
                 events.push(Event::Key(code, true))
             }
@@ -170,9 +288,12 @@ fn play(
     send: impl Fn(u16, bool) -> bool,
 ) -> bool {
     let target = focus();
+    if target == 0 {
+        return false;
+    }
     let mut held = Vec::new();
     let success = events.iter().all(|ev| {
-        if stop.load(Ordering::Acquire) || target == 0 || target != focus() {
+        if stop.load(Ordering::Acquire) || target != focus() {
             return false;
         }
         match *ev {
@@ -190,6 +311,9 @@ fn play(
                 true
             }
             Event::Key(k, down) => {
+                if down && (stop.load(Ordering::Acquire) || target != focus()) {
+                    return false;
+                }
                 if !send(k, down) {
                     return false;
                 }
@@ -218,21 +342,26 @@ impl Programs {
         match action {
             SoftwareAction::Power => Ok(Arc::new(move |_| power())),
             SoftwareAction::Launch { program } => {
-                let path = self
+                let entry = self
                     .0
                     .lock()
                     .ok()
                     .and_then(|v| v.get(*program).cloned())
-                    .filter(|p| p.is_file())
                     .ok_or_else(|| {
                         AppError::InvalidRequest(
                             "Uygulama bulunamadı. Atama için uygulamayı yeniden seçin".into(),
                         )
                     })?;
+                if !verify_approved_entry(&entry) {
+                    return Err(AppError::InvalidRequest(
+                        "Uygulama dosyası değişti veya doğrulanamadı. Çalıştırmadan önce uygulamayı yeniden seçip onaylayın"
+                            .into(),
+                    ));
+                }
                 Ok(Arc::new(move |stop| {
                     !stop.load(Ordering::Acquire)
-                        && path.is_file()
-                        && std::process::Command::new(&path).spawn().is_ok()
+                        && verify_approved_entry(&entry)
+                        && std::process::Command::new(&entry.path).spawn().is_ok()
                 }))
             }
             SoftwareAction::Macro { steps, repeat } => {
@@ -367,5 +496,67 @@ mod tests {
         assert!(compile(&chord[..3], 1).is_err());
         assert!(compile(&chord, 11).is_err());
         assert!(compile(&[KeyUp { hid_usage: 4 }], 1).is_err());
+    }
+    #[test]
+    fn unsafe_system_chords_blocked_and_legitimate_shortcuts_allowed() {
+        // Win+R (227 + 21), Win+X (227 + 27), Win+L (227 + 15)
+        for key in [21u8, 27, 15] {
+            let blocked = [
+                KeyDown { hid_usage: 227 },
+                KeyDown { hid_usage: key },
+                KeyUp { hid_usage: key },
+                KeyUp { hid_usage: 227 },
+            ];
+            assert!(compile(&blocked, 1).is_err(), "Win+{key} must be blocked");
+        }
+        // Ctrl+Shift+Esc (224 + 225 + 41)
+        let taskmgr = [
+            KeyDown { hid_usage: 224 },
+            KeyDown { hid_usage: 225 },
+            KeyDown { hid_usage: 41 },
+            KeyUp { hid_usage: 41 },
+            KeyUp { hid_usage: 225 },
+            KeyUp { hid_usage: 224 },
+        ];
+        assert!(compile(&taskmgr, 1).is_err());
+        // Ctrl+Alt+Del (224 + 226 + 76)
+        let sas = [
+            KeyDown { hid_usage: 224 },
+            KeyDown { hid_usage: 226 },
+            KeyDown { hid_usage: 76 },
+            KeyUp { hid_usage: 76 },
+            KeyUp { hid_usage: 226 },
+            KeyUp { hid_usage: 224 },
+        ];
+        assert!(compile(&sas, 1).is_err());
+        // Legitimate shortcuts: Win+Shift+S (227 + 225 + 22) and Alt+Tab (226 + 43)
+        let snip = [
+            KeyDown { hid_usage: 227 },
+            KeyDown { hid_usage: 225 },
+            KeyDown { hid_usage: 22 },
+            KeyUp { hid_usage: 22 },
+            KeyUp { hid_usage: 225 },
+            KeyUp { hid_usage: 227 },
+        ];
+        assert!(compile(&snip, 1).is_ok());
+        let alt_tab = [
+            KeyDown { hid_usage: 226 },
+            KeyDown { hid_usage: 43 },
+            KeyUp { hid_usage: 43 },
+            KeyUp { hid_usage: 226 },
+        ];
+        assert!(compile(&alt_tab, 1).is_ok());
+    }
+    #[test]
+    fn executable_path_validation_rejects_traversal_unc_and_temp() {
+        assert!(valid_program(Path::new(r"C:\Program Files\App\app.exe")));
+        assert!(!valid_program(Path::new(r"C:\Program Files\..\evil.exe")));
+        assert!(!valid_program(Path::new(r"C:relative.exe")));
+        assert!(!valid_program(Path::new(r"\\server\share\app.exe")));
+        assert!(!valid_program(Path::new(
+            r"C:\Users\synthetic_test_user\AppData\Local\Temp\dropper.exe"
+        )));
+        assert!(!valid_program(Path::new(r"C:\Windows\Temp\dropper.exe")));
+        assert!(!valid_program(Path::new(r"C:\Program Files\App\app.bat")));
     }
 }

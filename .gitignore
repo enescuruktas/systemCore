@@ -13,17 +13,30 @@ apps/*/src-tauri/gen/
 
 # Local environment & private workspace files
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 .local/
 IMPLEMENTATION_STATE.md
+
+# Certificates, private keys, and credential material
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.jks
+*.keystore
 
 # Diagnostic exports, raw captures, and binary/firmware artifacts
 /*.json
 !Cargo.toml
 /captures/
+**/captures/
 /exports/
+**/exports/
 /research/captures/
+*.diag.json
 *.pcap
 *.pcapng
 *.bin
