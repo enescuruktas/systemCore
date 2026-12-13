@@ -8,6 +8,10 @@ use system_core::{
     BusType, DeviceFilter, DeviceIdentity, HardwareDiscoveryProvider, Result, VidPid,
 };
 use system_devices::DeviceRegistry;
+#[cfg(windows)]
+pub use system_platform_windows::{
+    AudioLevels, CpuLoadSample, CpuLoadSampler, WasapiLoopbackCapture,
+};
 use tracing::{debug, warn};
 pub use usb::discover_usb_topology;
 

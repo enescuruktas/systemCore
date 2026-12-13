@@ -1,3 +1,4 @@
+use crate::aula_f87::AulaKeyboardProfile;
 use crate::gamepower_ultima::GamepowerUltimaProfile;
 use system_core::{CapabilityState, DeviceIdentity, DeviceProfile};
 
@@ -25,6 +26,7 @@ impl DeviceRegistry {
     pub fn with_builtin_profiles() -> Self {
         let mut registry = Self::empty();
         registry.register(Box::new(GamepowerUltimaProfile));
+        registry.register(Box::new(AulaKeyboardProfile));
         registry
     }
 

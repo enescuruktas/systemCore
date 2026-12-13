@@ -1,6 +1,11 @@
 # Cargo / Rust build artifacts
 /target/
+target/
 **/*.rs.bk
+
+# Frontend / Desktop build & dependency artifacts
+node_modules/
+apps/*/dist/
 
 # Diagnostic exports, raw captures, and binary/firmware artifacts
 /*.json

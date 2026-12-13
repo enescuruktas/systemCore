@@ -46,8 +46,36 @@ impl WindowsHidTransport {
         }
     }
 
+    /// Opens a HID interface strictly in read-only mode (falls back to query-only on
+    /// `AccessDenied`; never requests `GENERIC_WRITE`).
+    pub fn open_read_only(device_path: &str, interface_number: Option<i32>) -> Result<Self> {
+        match Win32HidDevice::open_read_only(device_path, interface_number) {
+            Ok(device) => Ok(Self {
+                device,
+                streaming_enabled: true,
+            }),
+            Err(SystemCoreError::AccessDenied(reason)) => {
+                debug!(
+                    path = device_path,
+                    reason = %reason,
+                    "Read-only streaming HID open denied; falling back to query-only handle"
+                );
+                let device = Win32HidDevice::open_query_only(device_path, interface_number)?;
+                Ok(Self {
+                    device,
+                    streaming_enabled: false,
+                })
+            }
+            Err(err) => Err(err),
+        }
+    }
+
     pub fn streaming_enabled(&self) -> bool {
         self.streaming_enabled
+    }
+
+    pub fn can_write(&self) -> bool {
+        self.device.can_write()
     }
 
     pub fn report_id_groups(&self) -> Vec<(HidReportKind, Vec<u8>)> {
@@ -114,6 +142,10 @@ impl HidTransport for WindowsHidTransport {
 
     fn get_feature_report(&mut self, report_id: u8, report_length: usize) -> Result<Vec<u8>> {
         self.device.get_feature_report(report_id, report_length)
+    }
+
+    fn set_feature_report(&mut self, data: &[u8]) -> Result<()> {
+        self.device.set_feature_report(data)
     }
 
     fn write_output_report(&mut self, data: &[u8]) -> Result<usize> {

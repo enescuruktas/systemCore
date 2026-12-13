@@ -397,6 +397,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "system-device-aula"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "system-core",
+ "system-discovery",
+ "system-protocol",
+ "system-transport",
+ "thiserror",
+ "time",
+ "tracing",
+]
+
+[[package]]
 name = "system-devices"
 version = "0.1.0"
 dependencies = [

@@ -7,8 +7,8 @@ use system_core::{DescriptorSource, HidInterfaceInfo, HidReportKind, Result, Sys
 use windows::Win32::Devices::HumanInterfaceDevice::{
     HIDD_ATTRIBUTES, HIDP_BUTTON_CAPS, HIDP_CAPS, HIDP_STATUS_SUCCESS, HIDP_VALUE_CAPS,
     HidD_GetAttributes, HidD_GetFeature, HidD_GetInputReport, HidD_GetManufacturerString,
-    HidD_GetPreparsedData, HidD_GetProductString, HidD_GetSerialNumberString, HidP_Feature,
-    HidP_GetButtonCaps, HidP_GetCaps, HidP_GetValueCaps, HidP_Input, HidP_Output,
+    HidD_GetPreparsedData, HidD_GetProductString, HidD_GetSerialNumberString, HidD_SetFeature,
+    HidP_Feature, HidP_GetButtonCaps, HidP_GetCaps, HidP_GetValueCaps, HidP_Input, HidP_Output,
     PHIDP_PREPARSED_DATA,
 };
 use windows::Win32::Foundation::{
@@ -86,6 +86,19 @@ impl Win32HidDevice {
             metadata,
             can_read: true,
             can_write,
+        })
+    }
+
+    /// Opens a HID interface strictly in read-only streaming mode (`GENERIC_READ`, `can_write = false`).
+    pub fn open_read_only(device_path: &str, interface_number: Option<i32>) -> Result<Self> {
+        let handle = open_hid_handle(device_path, GENERIC_READ.0, true)?;
+        let metadata = query_handle_metadata(&handle, interface_number)?;
+        Ok(Self {
+            device_path: device_path.to_string(),
+            handle,
+            metadata,
+            can_read: true,
+            can_write: false,
         })
     }
 
@@ -306,6 +319,58 @@ impl Win32HidDevice {
             let err = unsafe { GetLastError() };
             Err(map_control_transfer_error(
                 &format!("HidD_GetFeature(id=0x{report_id:02X}, len={alloc_len})"),
+                err,
+            ))
+        }
+    }
+
+    /// Sends an HID Feature report via `HidD_SetFeature`.
+    ///
+    /// Enforces `can_write`, non-zero declared `FeatureReportByteLength`, and an exact
+    /// buffer length match to prevent silent driver truncation or out-of-bounds reads.
+    pub fn set_feature_report(&self, data: &[u8]) -> Result<()> {
+        if data.is_empty() {
+            return Err(SystemCoreError::InvalidArgument(
+                "Feature report buffer must contain at least 1 byte (Report ID)".to_string(),
+            ));
+        }
+        if !self.can_write {
+            return Err(SystemCoreError::AccessDenied(
+                "HID handle was opened read-only without feature write permission".to_string(),
+            ));
+        }
+        let expected_len = usize::from(self.metadata.interface_info.feature_report_byte_length);
+        if expected_len == 0 {
+            return Err(SystemCoreError::UnsupportedCapability {
+                capability: "hid_feature_report".to_string(),
+                reason: "FeatureReportByteLength is 0".to_string(),
+            });
+        }
+        if data.len() != expected_len {
+            return Err(SystemCoreError::InvalidArgument(format!(
+                "Feature report length mismatch: expected exactly {expected_len} bytes, got {} bytes",
+                data.len()
+            )));
+        }
+        let Ok(len_u32) = u32::try_from(data.len()) else {
+            return Err(SystemCoreError::InvalidArgument(
+                "Feature report buffer exceeds u32 Win32 length bound".to_string(),
+            ));
+        };
+
+        // SAFETY: `self.handle` is a valid open Win32 HID handle with write access, `data` is
+        // non-empty and valid for `len_u32` readable bytes for the synchronous duration of
+        // `HidD_SetFeature`.
+        let ok =
+            unsafe { HidD_SetFeature(self.handle.raw(), data.as_ptr() as *const c_void, len_u32) };
+
+        if ok {
+            Ok(())
+        } else {
+            // SAFETY: Reading thread-local Win32 error.
+            let err = unsafe { GetLastError() };
+            Err(map_control_transfer_error(
+                &format!("HidD_SetFeature(id=0x{:02X}, len={})", data[0], data.len()),
                 err,
             ))
         }
@@ -660,6 +725,10 @@ mod tests {
         ));
         assert!(matches!(
             map_control_transfer_error("HidD_GetInputReport(id=0x03)", ERROR_GEN_FAILURE),
+            SystemCoreError::UnsupportedCapability { .. }
+        ));
+        assert!(matches!(
+            map_control_transfer_error("HidD_SetFeature(id=0x06, len=520)", ERROR_GEN_FAILURE),
             SystemCoreError::UnsupportedCapability { .. }
         ));
     }

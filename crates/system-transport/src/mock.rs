@@ -25,6 +25,8 @@ pub struct MockHidTransport {
     input_reports: BTreeMap<u8, Vec<u8>>,
     feature_reports: BTreeMap<u8, Vec<u8>>,
     written_reports: Vec<Vec<u8>>,
+    written_feature_reports: Vec<Vec<u8>>,
+    feature_write_results: VecDeque<Result<()>>,
     descriptor: Option<RawDescriptor>,
 }
 
@@ -37,6 +39,8 @@ impl MockHidTransport {
             input_reports: BTreeMap::new(),
             feature_reports: BTreeMap::new(),
             written_reports: Vec::new(),
+            written_feature_reports: Vec::new(),
+            feature_write_results: VecDeque::new(),
             descriptor: None,
         }
     }
@@ -68,6 +72,14 @@ impl MockHidTransport {
 
     pub fn written_reports(&self) -> &[Vec<u8>] {
         &self.written_reports
+    }
+
+    pub fn written_feature_reports(&self) -> &[Vec<u8>] {
+        &self.written_feature_reports
+    }
+
+    pub fn push_feature_write_result(&mut self, result: Result<()>) {
+        self.feature_write_results.push_back(result);
     }
 }
 
@@ -125,6 +137,26 @@ impl HidTransport for MockHidTransport {
             out.resize(report_length, 0);
         }
         Ok(out)
+    }
+
+    fn set_feature_report(&mut self, data: &[u8]) -> Result<()> {
+        if data.is_empty() {
+            return Err(SystemCoreError::InvalidArgument(
+                "Feature report buffer must contain at least 1 byte (Report ID)".to_string(),
+            ));
+        }
+        let expected = usize::from(self.interface_info.feature_report_byte_length);
+        if expected > 0 && data.len() != expected {
+            return Err(SystemCoreError::InvalidArgument(format!(
+                "Mock feature report length mismatch: expected {expected} bytes, got {} bytes",
+                data.len()
+            )));
+        }
+        if let Some(scripted) = self.feature_write_results.pop_front() {
+            scripted?;
+        }
+        self.written_feature_reports.push(data.to_vec());
+        Ok(())
     }
 
     fn write_output_report(&mut self, data: &[u8]) -> Result<usize> {
@@ -432,6 +464,45 @@ mod tests {
             usb.read_pipe(0x82, &mut rbuf, Duration::from_millis(50), &cancel)
                 .unwrap_err(),
             SystemCoreError::Cancelled(_)
+        ));
+    }
+
+    #[test]
+    fn mock_hid_transport_validates_and_records_set_feature_report() {
+        let mut mock = MockHidTransport::new(
+            "mock://aula/col06",
+            HidInterfaceInfo {
+                usage_page: 0xFF00,
+                usage: 0x0001,
+                interface_number: Some(1),
+                input_report_byte_length: 8,
+                output_report_byte_length: 0,
+                feature_report_byte_length: 520,
+                ..Default::default()
+            },
+        );
+
+        assert!(matches!(
+            HidTransport::set_feature_report(&mut mock, &[]).unwrap_err(),
+            SystemCoreError::InvalidArgument(_)
+        ));
+        assert!(matches!(
+            HidTransport::set_feature_report(&mut mock, &[0x06, 0x01]).unwrap_err(),
+            SystemCoreError::InvalidArgument(_)
+        ));
+
+        let mut valid = vec![0u8; 520];
+        valid[0] = 0x06;
+        HidTransport::set_feature_report(&mut mock, &valid).unwrap();
+        assert_eq!(mock.written_feature_reports().len(), 1);
+        assert_eq!(mock.written_feature_reports()[0].len(), 520);
+
+        mock.push_feature_write_result(Err(SystemCoreError::Disconnected(
+            "Unplugged during SetFeature".to_string(),
+        )));
+        assert!(matches!(
+            HidTransport::set_feature_report(&mut mock, &valid).unwrap_err(),
+            SystemCoreError::Disconnected(_)
         ));
     }
 }

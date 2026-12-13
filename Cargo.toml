@@ -7,9 +7,11 @@ members = [
     "crates/system-transport",
     "crates/system-protocol",
     "crates/system-devices",
+    "crates/system-device-aula",
     "crates/system-diagnostics",
     "crates/system-cli",
 ]
+exclude = ["apps/aula-desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

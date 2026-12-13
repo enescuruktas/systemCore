@@ -1,0 +1,24 @@
+[package]
+name = "aula-desktop-tauri"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "aula_desktop_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# Kept opt-in so `tauri dev` preserves Vite HMR on `devUrl`, while standalone builds embed `../dist`.
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+system-device-aula = { path = "../../../crates/system-device-aula" }
+tauri = { version = "2", features = [] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }

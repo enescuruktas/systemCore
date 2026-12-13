@@ -47,6 +47,15 @@ impl<T> TelemetryValue<T> {
         }
     }
 
+    pub fn estimated(value: T, note: impl Into<String>) -> Self {
+        Self {
+            value: Some(value),
+            provenance: DataProvenance::Estimated,
+            observed_at_utc: Some(current_utc_rfc3339()),
+            note: Some(note.into()),
+        }
+    }
+
     pub fn unverified(value: T, note: impl Into<String>) -> Self {
         Self {
             value: Some(value),
@@ -96,5 +105,16 @@ mod tests {
         assert_eq!(battery.value, Some(85));
         assert!(battery.is_measured());
         assert!(battery.observed_at_utc.is_some());
+    }
+
+    #[test]
+    fn estimated_telemetry_is_distinguished_from_measured() {
+        let rate = TelemetryValue::estimated(
+            1000u16,
+            "Nominal schedule from USB descriptor bInterval=1 ms",
+        );
+        assert_eq!(rate.provenance, DataProvenance::Estimated);
+        assert_eq!(rate.value, Some(1000u16));
+        assert!(!rate.is_measured());
     }
 }

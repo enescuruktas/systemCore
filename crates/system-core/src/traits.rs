@@ -58,6 +58,14 @@ pub trait HidTransport: Send {
     /// Performs a synchronous control transfer `HidD_GetFeature` for `report_id`.
     fn get_feature_report(&mut self, report_id: u8, report_length: usize) -> Result<Vec<u8>>;
 
+    /// Sends an HID Feature report (`HidD_SetFeature`).
+    ///
+    /// Returns `Ok(())` when the OS accepts the Feature control transfer; Windows
+    /// `HidD_SetFeature` returns only a boolean status without reporting transferred
+    /// byte counts, so no byte count is fabricated. Must only be invoked for
+    /// verified, explicitly permitted operations.
+    fn set_feature_report(&mut self, data: &[u8]) -> Result<()>;
+
     /// Writes an HID Output report. Must only be invoked for verified, explicitly permitted operations.
     fn write_output_report(&mut self, data: &[u8]) -> Result<usize>;
 
