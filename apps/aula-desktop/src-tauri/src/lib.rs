@@ -266,6 +266,14 @@ async fn app_plan_action(
 }
 
 #[tauri::command]
+async fn app_choose_shortcut_program(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Option<(usize, String)>, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, |app| app.choose_shortcut_program()).await
+}
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
 async fn app_execute_action(
     window: Window,
@@ -570,7 +578,7 @@ pub fn run() {
         })
         .setup(move |app| {
             let handle = app.handle().clone();
-            // The only diverted action is opening this app's power view.
+            // Power view is the default special-key action.
             if let Some(main) = handle.get_webview_window("main") {
                 watcher_app.register_shortcut_handler(move || {
                     let window = main.clone();
@@ -652,6 +660,7 @@ pub fn run() {
             app_approve_legacy_migration,
             app_plan_action,
             app_execute_action,
+            app_choose_shortcut_program,
             get_snapshot,
             refresh_hardware,
             get_keyboard_layout,

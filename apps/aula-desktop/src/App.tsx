@@ -85,17 +85,17 @@ import {
 } from "./utils/capabilityGate";
 
 const NAV_ITEMS: Array<{ id: AppSectionId; label: string; icon: typeof Cpu }> = [
-  { id: "devices", label: "Devices", icon: Bluetooth },
-  { id: "overview", label: "Device Overview", icon: Cpu },
-  { id: "lighting", label: "Lighting", icon: Palette },
-  { id: "keys", label: "Key Config", icon: Keyboard },
-  { id: "macros", label: "Macros", icon: Terminal },
-  { id: "mouse", label: "Mouse & DPI", icon: MousePointer },
-  { id: "audio", label: "Audio & Mic", icon: Volume2 },
-  { id: "profiles", label: "Profiles", icon: FolderKanban },
-  { id: "power", label: "Power & Hosts", icon: Power },
-  { id: "diagnostics", label: "Diagnostics", icon: Activity },
-  { id: "settings", label: "Settings", icon: Settings },
+  { id: "devices", label: "Cihazlar", icon: Bluetooth },
+  { id: "overview", label: "Cihaz Özeti", icon: Cpu },
+  { id: "lighting", label: "Aydınlatma", icon: Palette },
+  { id: "keys", label: "Tuş Ayarları", icon: Keyboard },
+  { id: "macros", label: "Makrolar", icon: Terminal },
+  { id: "mouse", label: "Fare ve DPI", icon: MousePointer },
+  { id: "audio", label: "Ses ve Mikrofon", icon: Volume2 },
+  { id: "profiles", label: "Profiller", icon: FolderKanban },
+  { id: "power", label: "Güç ve Ana Bilgisayarlar", icon: Power },
+  { id: "diagnostics", label: "Tanılama", icon: Activity },
+  { id: "settings", label: "Ayarlar", icon: Settings },
 ];
 
 export function App() {
@@ -137,7 +137,7 @@ export function App() {
   const loadInitial = useCallback(async () => {
     if (!isTauriRuntime()) {
       setErrorMsg(
-        "Desktop preview opened outside Tauri runtime. Launch via `npm run tauri dev` inside apps/aula-desktop to connect to the Rust backend."
+        "Masaüstü önizlemesi Tauri çalışma zamanı dışında açıldı. Rust arka ucuna bağlanmak için apps/aula-desktop içinde `npm run tauri dev` komutunu çalıştırın."
       );
       return;
     }
@@ -479,14 +479,14 @@ export function App() {
 
   const activeDeviceLabel =
     appSnapshot?.discovered_devices.find((d) => d.runtime_id === activeSession?.runtime_id)
-      ?.display_label ?? "No Device Selected";
+      ?.display_label ?? "Cihaz seçilmedi";
 
   return (
     <div className="app-shell">
-      <aside className="sidebar" aria-label="Primary Navigation">
+      <aside className="sidebar" aria-label="Ana gezinme">
         <div className="brand-block">
           <h1 className="brand-title">SystemCore</h1>
-          <p className="brand-subtitle">Hardware & Bluetooth Platform</p>
+          <p className="brand-subtitle">Donanım ve Bluetooth Platformu</p>
         </div>
 
         <nav className="nav-list">
@@ -508,13 +508,13 @@ export function App() {
 
         <div className="sidebar-footer">
           <div>
-            Safety:{" "}
+            Güvenlik:{" "}
             <strong>
-              {activeSession?.read_only_mode ?? true ? "Read-Only" : "Write Armed"}
+              {activeSession?.read_only_mode ?? true ? "Salt Okunur" : "Yazma Açık"}
             </strong>
           </div>
           <div>
-            Transport: <strong>{activeSession?.transport ?? "none"}</strong>
+            Aktarım: <strong>{activeSession?.transport ?? "yok"}</strong>
           </div>
         </div>
       </aside>
@@ -524,12 +524,12 @@ export function App() {
           <div className="topbar-meta">
             <strong>{activeDeviceLabel}</strong>
             <span className="badge badge-info">
-              {activeSession?.transport ?? "idle"}
+              {activeSession?.transport ?? "boşta"}
             </span>
             {activeSession?.read_only_mode !== false && (
-              <span className="badge badge-ok">Read-Only Lock Active</span>
+              <span className="badge badge-ok">Salt Okunur Kilit Etkin</span>
             )}
-            {dryRun && <span className="badge badge-warn">Dry-Run Enabled</span>}
+            {dryRun && <span className="badge badge-warn">Dry-Run Etkin</span>}
           </div>
 
           <div className="topbar-actions">
@@ -545,9 +545,9 @@ export function App() {
                     !activeSession.lamp_array &&
                     !(activeSession.audio_endpoints && activeSession.audio_endpoints.length > 0))
                 }
-                title="Write unlock is only available for verified capabilities."
+                title="Yazma kilidi yalnızca doğrulanmış yetenekler için açılabilir."
               >
-                {activeSession.hidpp_snapshot?.active_shortcut != null ? "Kısayolu geri yükle ve kilitle" : activeSession.read_only_mode ? "Unlock Writes" : "Lock (Read-Only)"}
+                {activeSession.hidpp_snapshot?.active_shortcut != null ? "Kısayolu geri yükle ve kilitle" : activeSession.read_only_mode ? "Yazmayı Aç" : "Kilitle (Salt Okunur)"}
               </button>
             )}
             <button
@@ -556,7 +556,7 @@ export function App() {
               onClick={() => void handleDiscover(true)}
               disabled={busy || !isTauriRuntime()}
             >
-              {busy ? "Scanning..." : "Scan Hardware"}
+              {busy ? "Taranıyor..." : "Donanımı Tara"}
             </button>
           </div>
         </header>

@@ -304,14 +304,7 @@ pub struct KeymapConfig {
     pub bindings: Vec<KeyBinding>,
 }
 
-/// Single step in a keyboard macro.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum MacroStep {
-    KeyDown { hid_usage: u8 },
-    KeyUp { hid_usage: u8 },
-    DelayMs { ms: u16 },
-}
+pub use system_core::adapter::MacroStep;
 
 /// Macro repetition behavior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

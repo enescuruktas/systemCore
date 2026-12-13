@@ -46,7 +46,7 @@ export function ProfilesSection({
   const backupAllowed = backupCap?.state.status === "supported";
 
   const handleSave = () => {
-    const cleanName = newName.trim() || "Custom Local Profile";
+    const cleanName = newName.trim() || "Özel Yerel Profil";
     const id =
       cleanName
         .toLowerCase()
@@ -71,10 +71,10 @@ export function ProfilesSection({
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Local Desktop Profiles (Atomic JSON)</h2>
+            <h2 className="card-title">Yerel Masaüstü Profilleri (Atomik JSON)</h2>
             <p className="card-desc">
-              Stored under %APPDATA%\SystemCore\aula\profiles\. Always tagged as CachedLocal and
-              never misrepresented as verified hardware state.
+              %APPDATA%\SystemCore\aula\profiles\ altında saklanır. Her zaman CachedLocal olarak etiketlenir ve
+              asla doğrulanmış donanım durumu gibi gösterilmez.
             </p>
           </div>
           <StateOriginBadge origin={snapshot.active_profile.state_origin} />
@@ -82,7 +82,7 @@ export function ProfilesSection({
 
         <div className="row-actions">
           <input
-            aria-label="Profile Name"
+            aria-label="Profil Adı"
             className="input"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
@@ -94,10 +94,10 @@ export function ProfilesSection({
             onClick={handleSave}
             disabled={busy}
           >
-            Save Active Draft Locally
+            Etkin Taslağa Yerel Olarak Kaydet
           </button>
           <button type="button" className="btn" onClick={handleExport} disabled={busy}>
-            Export Active Profile JSON
+            Etkin Profili JSON Olarak Dışa Aktar
           </button>
         </div>
 
@@ -105,18 +105,18 @@ export function ProfilesSection({
           <table className="table">
             <thead>
               <tr>
-                <th>Name</th>
+                <th>Ad</th>
                 <th>ID</th>
-                <th>Origin</th>
-                <th>Updated</th>
-                <th>Actions</th>
+                <th>Köken</th>
+                <th>Güncelleme</th>
+                <th>İşlemler</th>
               </tr>
             </thead>
             <tbody>
               {profiles.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="card-desc">
-                    No saved local profiles yet.
+                    Henüz kayıtlı yerel profil yok.
                   </td>
                 </tr>
               ) : (
@@ -137,14 +137,14 @@ export function ProfilesSection({
                           onSelectProfile(p);
                         }}
                       >
-                        Load Draft
+                        Taslağa Yükle
                       </button>
                       <button
                         type="button"
                         className="btn btn-danger"
                         onClick={() => onDeleteProfile(p.id)}
                       >
-                        Delete
+                        Sil
                       </button>
                     </td>
                   </tr>
@@ -159,9 +159,9 @@ export function ProfilesSection({
         <div className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">Verified Hardware Backup & Onboard Slots</h2>
+              <h2 className="card-title">Doğrulanmış Donanım Yedeği ve Dahili Slotlar</h2>
               <p className="card-desc">
-                Hardware backups require verified readback from keyboard memory.
+                Donanım yedekleri, klavye belleğinden doğrulanmış geri okuma gerektirir.
               </p>
             </div>
             {backupCap && <CapabilityBadge state={backupCap.state} />}
@@ -170,15 +170,15 @@ export function ProfilesSection({
           <div className="field" style={{ gap: 10 }}>
             <div className="stat-tile">
               <div className="row-actions">
-                <strong>Onboard Hardware Profiles</strong>
+                <strong>Dahili Donanım Profilleri</strong>
                 {hwProfilesCap && <CapabilityBadge state={hwProfilesCap.state} />}
               </div>
               <span className="card-desc">{hwProfilesCap?.notes ?? ""}</span>
             </div>
 
             <div className="stat-tile">
-              <span className="stat-label">Last Verified Hardware Backup ID</span>
-              <span className="mono">{backupId ?? "None (not yet verified)"}</span>
+              <span className="stat-label">Son Doğrulanmış Donanım Yedeği Kimliği</span>
+              <span className="mono">{backupId ?? "Yok (henüz doğrulanmadı)"}</span>
             </div>
 
             <div className="row-actions">
@@ -190,7 +190,7 @@ export function ProfilesSection({
                   onRunCommand({ kind: "create_verified_backup" }, false)
                 }
               >
-                {dryRun ? "Dry-Run Backup Plan" : "Read & Save Hardware Backup"}
+                {dryRun ? "Deneme: Yedekleme Planı" : "Donanım Yedeğini Oku ve Kaydet"}
               </button>
 
               <label className="row-actions" style={{ fontSize: "0.82rem" }}>
@@ -199,7 +199,7 @@ export function ProfilesSection({
                   checked={confirmRestore}
                   onChange={(e) => setConfirmRestore(e.target.checked)}
                 />
-                Confirm restore
+                Geri yüklemeyi onayla
               </label>
 
               <button
@@ -223,7 +223,7 @@ export function ProfilesSection({
                   )
                 }
               >
-                Restore Backup
+                Yedeği Geri Yükle
               </button>
             </div>
           </div>
@@ -232,18 +232,18 @@ export function ProfilesSection({
         <div className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">Import / Export JSON</h2>
+              <h2 className="card-title">JSON İçe/Dışa Aktar</h2>
               <p className="card-desc">
-                Schema-validated (schema_version=1, max 1 MiB). Imported configs are always marked
-                CachedLocal.
+                Şema doğrulamalı (schema_version=1, en fazla 1 MiB). İçe aktarılan yapılandırmalar her zaman
+                CachedLocal olarak işaretlenir.
               </p>
             </div>
           </div>
           <div className="field">
             <textarea
-              aria-label="Profile JSON"
+              aria-label="Profil JSON"
               className="textarea"
-              placeholder="Paste exported profile JSON here to import..."
+              placeholder="İçe aktarmak için dışa aktarılan profil JSON'unu buraya yapıştırın..."
               value={jsonBox}
               onChange={(e) => setJsonBox(e.target.value)}
             />
@@ -255,7 +255,7 @@ export function ProfilesSection({
               disabled={!jsonBox.trim() || busy}
               onClick={() => onImportProfile(jsonBox)}
             >
-              Validate & Import JSON
+              JSON'u Doğrula ve İçe Aktar
             </button>
           </div>
         </div>

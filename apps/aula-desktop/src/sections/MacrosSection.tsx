@@ -24,7 +24,7 @@ export function MacrosSection({
   onRunCommand,
   busy,
 }: Props) {
-  const [name, setName] = useState("Sample Copy Macro");
+  const [name, setName] = useState("Örnek Kopyalama Makrosu");
   const [repeatKind, setRepeatKind] = useState<MacroRepeatMode["kind"]>("once");
   const [repeatCount, setRepeatCount] = useState(2);
   const [steps, setSteps] = useState<MacroStep[]>([
@@ -52,7 +52,7 @@ export function MacrosSection({
 
     const macro: MacroDefinition = {
       id: cleanId.slice(0, 48),
-      name: name.trim() || "Unnamed Macro",
+      name: name.trim() || "İsimsiz Makro",
       repeat_mode,
       steps,
     };
@@ -77,10 +77,10 @@ export function MacrosSection({
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Macro Editor</h2>
+            <h2 className="card-title">Makro Düzenleyici</h2>
             <p className="card-desc">
-              Author validated macro sequences (1–64 steps, 1–60000 ms delay). Local drafting is
-              always enabled; onboard flash upload requires verified protocol support.
+              Doğrulanmış makro dizileri oluşturun (1–64 adım, 1–60000 ms gecikme). Yerel taslak hazırlama
+              her zaman açıktır; dahili flash'a yükleme doğrulanmış protokol desteği gerektirir.
             </p>
           </div>
           {cap && <CapabilityBadge state={cap.state} />}
@@ -88,7 +88,7 @@ export function MacrosSection({
 
         <div className="form-grid">
           <div className="field">
-            <label htmlFor="macro-name">Macro Name</label>
+            <label htmlFor="macro-name">Makro Adı</label>
             <input
               id="macro-name"
               className="input"
@@ -98,7 +98,7 @@ export function MacrosSection({
           </div>
 
           <div className="field">
-            <label htmlFor="macro-repeat">Repeat Mode</label>
+            <label htmlFor="macro-repeat">Tekrar Modu</label>
             <select
               id="macro-repeat"
               className="select"
@@ -107,16 +107,16 @@ export function MacrosSection({
                 setRepeatKind(e.target.value as MacroRepeatMode["kind"])
               }
             >
-              <option value="once">Run Once</option>
-              <option value="count">Repeat Count</option>
-              <option value="while_held">While Held</option>
-              <option value="toggle">Toggle</option>
+              <option value="once">Bir Kez Çalıştır</option>
+              <option value="count">Tekrar Sayısı</option>
+              <option value="while_held">Basılı Tutulurken</option>
+              <option value="toggle">Aç/Kapat</option>
             </select>
           </div>
 
           {repeatKind === "count" && (
             <div className="field">
-              <label htmlFor="macro-count">Count (1..100)</label>
+              <label htmlFor="macro-count">Sayı (1..100)</label>
               <input
                 id="macro-count"
                 type="number"
@@ -139,7 +139,7 @@ export function MacrosSection({
               setSteps((s) => [...s, { kind: "key_down", hid_usage: 0x04 }])
             }
           >
-            + Key Down (A)
+            + Tuş Bas (A)
           </button>
           <button
             type="button"
@@ -149,7 +149,7 @@ export function MacrosSection({
               setSteps((s) => [...s, { kind: "key_up", hid_usage: 0x04 }])
             }
           >
-            + Key Up (A)
+            + Tuş Bırak (A)
           </button>
           <button
             type="button"
@@ -157,10 +157,10 @@ export function MacrosSection({
             disabled={steps.length >= 64}
             onClick={() => setSteps((s) => [...s, { kind: "delay_ms", ms: 50 }])}
           >
-            + Delay 50 ms
+            + 50 ms Gecikme
           </button>
           <button type="button" className="btn btn-primary" onClick={addMacroToProfile}>
-            Save Macro to Local Draft
+            Makroyu Yerel Taslağa Kaydet
           </button>
         </div>
 
@@ -169,9 +169,9 @@ export function MacrosSection({
             <thead>
               <tr>
                 <th>#</th>
-                <th>Step Kind</th>
-                <th>Value</th>
-                <th>Action</th>
+                <th>Adım Türü</th>
+                <th>Değer</th>
+                <th>İşlem</th>
               </tr>
             </thead>
             <tbody>
@@ -192,7 +192,7 @@ export function MacrosSection({
                         setSteps((prev) => prev.filter((_, i) => i !== idx))
                       }
                     >
-                      Remove
+                      Kaldır
                     </button>
                   </td>
                 </tr>
@@ -205,7 +205,7 @@ export function MacrosSection({
       <div className="card">
         <div className="card-header">
           <h2 className="card-title">
-            Saved Macros in Draft ({snapshot.active_profile.macros.length})
+            Taslaktaki Kayıtlı Makrolar ({snapshot.active_profile.macros.length})
           </h2>
           <label className="row-actions" style={{ fontSize: "0.82rem" }}>
             <input
@@ -213,24 +213,24 @@ export function MacrosSection({
               checked={confirmFlash}
               onChange={(e) => setConfirmFlash(e.target.checked)}
             />
-            Confirm persistent flash upload
+            Kalıcı flash yüklemeyi onayla
           </label>
         </div>
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Steps</th>
-                <th>Repeat</th>
-                <th>Actions</th>
+                <th>Ad</th>
+                <th>Adımlar</th>
+                <th>Tekrar</th>
+                <th>İşlemler</th>
               </tr>
             </thead>
             <tbody>
               {snapshot.active_profile.macros.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="card-desc">
-                    No macros staged yet.
+                    Henüz taslağa makro eklenmedi.
                   </td>
                 </tr>
               ) : (
@@ -251,14 +251,14 @@ export function MacrosSection({
                           )
                         }
                       >
-                        {dryRun ? "Dry-Run Upload" : "Upload to Keyboard"}
+                        {dryRun ? "Deneme: Yükleme" : "Klavyeye Yükle"}
                       </button>
                       <button
                         type="button"
                         className="btn btn-danger"
                         onClick={() => removeMacro(mac.id)}
                       >
-                        Delete
+                        Sil
                       </button>
                     </td>
                   </tr>

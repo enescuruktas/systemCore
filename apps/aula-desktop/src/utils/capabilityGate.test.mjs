@@ -142,9 +142,10 @@ test("K380s offers the power shortcut only for a verified special key and render
   assert.doesNotMatch(render("power"),/0%/);
   const info={control_id:4,flags:38,divertable:true};
   hidpp.controls=[{info}];
-  assert.doesNotMatch(render("keys"),/Güç sayfasına ata/);
+  assert.doesNotMatch(render("keys"),/Güç sayfası/);
   info.control_id=191;
-  assert.match(render("keys"),/Güç sayfasına ata/);
+  assert.match(render("keys"),/Güç sayfası/);
+  assert.match(render("keys"),/Uygulama başlat/);
   hidpp.controls[0].diverted=true;
-  assert.doesNotMatch(render("keys"),/Güç sayfasına ata/);
+  assert.doesNotMatch(render("keys"),/Güç sayfası/);
 });

@@ -22,7 +22,7 @@ export function KeyboardCanvas({
   const bindingMap = new Map(bindings.map((b) => [b.key_id, b]));
 
   return (
-    <div className="keyboard-frame" role="region" aria-label="AULA F87 87-Key ANSI TKL Layout">
+    <div className="keyboard-frame" role="region" aria-label="AULA F87 87 Tuşlu ANSI TKL Düzeni">
       <div className="keyboard-canvas">
         {keys.map((keyPos) => {
           const left = keyPos.x * UNIT_PX;
@@ -50,14 +50,14 @@ export function KeyboardCanvas({
                 borderBottomWidth: color ? "4px" : undefined,
                 borderBottomColor,
               }}
-              title={`${keyPos.label} (matrix #${keyPos.matrix_index}, HID 0x${keyPos.default_hid_usage
+              title={`${keyPos.label} (matris #${keyPos.matrix_index}, HID 0x${keyPos.default_hid_usage
                 .toString(16)
                 .toUpperCase()
                 .padStart(2, "0")})`}
               onClick={() => onSelectKey(keyPos)}
             >
               <span>{keyPos.label}</span>
-              {binding && <span className="keycap-sub">Remap</span>}
+              {binding && <span className="keycap-sub">Yeniden Ata</span>}
             </button>
           );
         })}

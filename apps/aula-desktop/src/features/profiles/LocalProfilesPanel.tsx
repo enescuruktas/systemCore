@@ -26,12 +26,12 @@ export function LocalProfilesPanel({
         <div className="card">
           <div className="card-header">
             <div>
-              <h3 className="card-title">Legacy AULA Data Detected</h3>
+              <h3 className="card-title">Eski AULA Verisi Algılandı</h3>
               <p className="card-desc">
-                Found {migration.legacy_profile_count} profile(s) and{" "}
-                {migration.legacy_backup_count} backup(s) under{" "}
-                <code>%APPDATA%/SystemCore/aula</code>. Migration is non-destructive and
-                keeps original files untouched.
+                {migration.legacy_profile_count} profil ve{" "}
+                {migration.legacy_backup_count} yedek bulundu:{" "}
+                <code>%APPDATA%/SystemCore/aula</code>. Taşıma işlemi yok edici değildir ve
+                orijinal dosyalara dokunmaz.
               </p>
             </div>
             <button
@@ -40,7 +40,7 @@ export function LocalProfilesPanel({
               disabled={busy}
               onClick={onApproveMigration}
             >
-              Approve Non-Destructive Copy
+              Yok Edici Olmayan Kopyalamayı Onayla
             </button>
           </div>
         </div>
@@ -49,16 +49,16 @@ export function LocalProfilesPanel({
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Local Device Profiles (%LOCALAPPDATA%/SystemCore)</h2>
+            <h2 className="card-title">Yerel Cihaz Profilleri (%LOCALAPPDATA%/SystemCore)</h2>
             <p className="card-desc">
-              Unsigned local profiles may customize labels, layout, and standard reads.
-              They cannot grant manufacturer write permissions.
+              İmzasız yerel profiller etiketleri, düzeni ve standart okumaları özelleştirebilir.
+              Üretici yazma izinleri veremezler.
             </p>
           </div>
         </div>
 
         {profiles.length === 0 ? (
-          <p className="card-desc">No local profiles saved yet. Analyze a device to generate one.</p>
+          <p className="card-desc">Henüz kayıtlı yerel profil yok. Oluşturmak için bir cihazı analiz edin.</p>
         ) : (
           <div className="cap-list">
             {profiles.map((p) => (
@@ -76,7 +76,7 @@ export function LocalProfilesPanel({
                   disabled={busy}
                   onClick={() => onDeleteProfile(p.profile_id)}
                 >
-                  Delete
+                  Sil
                 </button>
               </div>
             ))}
@@ -85,13 +85,13 @@ export function LocalProfilesPanel({
       </div>
 
       <div className="card">
-        <h3 className="card-title">Import Local Protocol Profile JSON</h3>
+        <h3 className="card-title">Yerel Protokol Profili JSON'unu İçe Aktar</h3>
         <textarea
           className="json-textarea"
           rows={6}
           value={importText}
           onChange={(e) => setImportText(e.target.value)}
-          placeholder="Paste validated ProtocolProfile v1 JSON here..."
+          placeholder="Doğrulanmış ProtocolProfile v1 JSON'unu buraya yapıştırın..."
         />
         <div className="row-actions" style={{ marginTop: 10 }}>
           <button
@@ -103,7 +103,7 @@ export function LocalProfilesPanel({
               setImportText("");
             }}
           >
-            Validate & Import Profile
+            Profili Doğrula ve İçe Aktar
           </button>
         </div>
       </div>

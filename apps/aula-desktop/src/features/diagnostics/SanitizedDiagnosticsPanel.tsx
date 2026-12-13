@@ -35,11 +35,11 @@ export function SanitizedDiagnosticsPanel({
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Sanitized Public Diagnostics</h2>
+          <h2 className="card-title">Temizlenmiş Genel Tanılama</h2>
           <p className="card-desc">
-            Generates an allowlisted JSON summary safe to share with AI coding agents or
-            GitHub issues. Excludes MAC addresses, serial numbers, OS paths, container IDs,
-            macro text, and keystrokes.
+            Yapay zekâ kodlama asistanları veya GitHub konularıyla paylaşılması güvenli, izin listesine
+            dayalı bir JSON özeti oluşturur. MAC adreslerini, seri numaralarını, işletim sistemi yollarını,
+            kapsayıcı kimliklerini, makro metnini ve tuş vuruşlarını içermez.
           </p>
         </div>
         <div className="row-actions">
@@ -49,24 +49,24 @@ export function SanitizedDiagnosticsPanel({
             disabled={busy || !hasActiveSession}
             onClick={() => void handleGenerate()}
           >
-            Generate Sanitized JSON
+            Temizlenmiş JSON Oluştur
           </button>
           {diag && (
             <button type="button" className="btn" onClick={() => void handleCopy()}>
-              {copied ? "Copied!" : "Copy JSON"}
+              {copied ? "Kopyalandı!" : "JSON'u Kopyala"}
             </button>
           )}
         </div>
       </div>
 
       {!hasActiveSession ? (
-        <p className="card-desc">Select and analyze a device first to generate diagnostics.</p>
+        <p className="card-desc">Tanılama oluşturmak için önce bir cihaz seçip analiz edin.</p>
       ) : diag ? (
         <pre className="json-preview">{jsonText}</pre>
       ) : (
         <p className="card-desc">
-          Click <strong>Generate Sanitized JSON</strong> to preview the exact output before
-          copying.
+          <strong>Temizlenmiş JSON Oluştur</strong> düğmesine tıklayarak çıktının tam halini kopyalamadan önce
+          önizleyin.
         </p>
       )}
     </div>

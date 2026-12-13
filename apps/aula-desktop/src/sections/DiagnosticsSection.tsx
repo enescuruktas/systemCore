@@ -30,15 +30,15 @@ export function DiagnosticsSection({
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Current Hardware Session</h2>
+            <h2 className="card-title">Geçerli Donanım Oturumu</h2>
             <p className="card-desc mono">
               {snapshot.session
-                ? `Session #${snapshot.session.session_id} started ${snapshot.session.started_at_utc}; identity ${
+                ? `Oturum #${snapshot.session.session_id} başlangıç ${snapshot.session.started_at_utc}; kimlik ${
                     snapshot.session.verified_at_utc
-                      ? `verified ${snapshot.session.verified_at_utc} [${snapshot.session.identity_fingerprint ?? ""}]`
-                      : "not verified"
-                  }; state revision ${snapshot.revision}`
-                : `No active hardware session; state revision ${snapshot.revision}`}
+                      ? `doğrulandı ${snapshot.session.verified_at_utc} [${snapshot.session.identity_fingerprint ?? ""}]`
+                      : "doğrulanmadı"
+                  }; durum revizyonu ${snapshot.revision}`
+                : `Etkin donanım oturumu yok; durum revizyonu ${snapshot.revision}`}
             </p>
           </div>
         </div>
@@ -47,10 +47,9 @@ export function DiagnosticsSection({
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Evidence-Based Capability Matrix</h2>
+            <h2 className="card-title">Kanıta Dayalı Yetenek Matrisi</h2>
             <p className="card-desc">
-              Every feature distinguishes Supported, Unsupported, AccessDenied, and Unverified
-              states with explicit safety tiers.
+              Her özellik; Destekleniyor, Desteklenmiyor, Erişim Reddedildi ve Doğrulanmadı durumlarını açık güvenlik kademeleriyle ayırır.
             </p>
           </div>
           <button
@@ -59,7 +58,7 @@ export function DiagnosticsSection({
             onClick={handleExport}
             disabled={busy}
           >
-            Generate Diagnostics JSON
+            Tanılama JSON'u Oluştur
           </button>
         </div>
 
@@ -67,12 +66,12 @@ export function DiagnosticsSection({
           <table className="table">
             <thead>
               <tr>
-                <th>Capability</th>
-                <th>Category</th>
-                <th>Status</th>
-                <th>Write Class</th>
-                <th>Evidence Tier</th>
-                <th>Notes</th>
+                <th>Yetenek</th>
+                <th>Kategori</th>
+                <th>Durum</th>
+                <th>Yazma Sınıfı</th>
+                <th>Kanıt Kademesi</th>
+                <th>Notlar</th>
               </tr>
             </thead>
             <tbody>
@@ -96,10 +95,10 @@ export function DiagnosticsSection({
       {diagJson && (
         <div className="card">
           <div className="card-header">
-            <h2 className="card-title">Redacted Diagnostics Export</h2>
+            <h2 className="card-title">Maskelenmiş Tanılama Dışa Aktarımı</h2>
           </div>
           <textarea
-            aria-label="Diagnostics JSON"
+            aria-label="Tanılama JSON"
             className="textarea"
             readOnly
             value={diagJson}
@@ -109,24 +108,24 @@ export function DiagnosticsSection({
 
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Command & Validation Audit Log</h2>
+          <h2 className="card-title">Komut ve Doğrulama Denetim Günlüğü</h2>
         </div>
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
-                <th>UTC Timestamp</th>
-                <th>Command</th>
+                <th>UTC Zaman Damgası</th>
+                <th>Komut</th>
                 <th>Dry-Run</th>
-                <th>Outcome</th>
-                <th>Detail</th>
+                <th>Sonuç</th>
+                <th>Ayrıntı</th>
               </tr>
             </thead>
             <tbody>
               {snapshot.audit_log.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="card-desc">
-                    No hardware events recorded yet.
+                    Henüz donanım olayı kaydedilmedi.
                   </td>
                 </tr>
               ) : (
@@ -140,7 +139,7 @@ export function DiagnosticsSection({
                   <tr key={`${entry.timestamp_utc}-${idx}`}>
                     <td className="mono">{entry.timestamp_utc}</td>
                     <td className="mono">{entry.command_name}</td>
-                    <td>{entry.dry_run ? "Yes" : "No"}</td>
+                    <td>{entry.dry_run ? "Evet" : "Hayır"}</td>
                     <td>{entry.outcome}</td>
                     <td className="card-desc">{entry.detail}</td>
                   </tr>

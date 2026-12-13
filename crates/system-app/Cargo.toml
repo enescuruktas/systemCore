@@ -13,6 +13,7 @@ system-devices.workspace = true
 system-discovery.workspace = true
 system-protocol.workspace = true
 system-transport.workspace = true
+system-platform-windows.workspace = true
 thiserror.workspace = true
 time.workspace = true
 tracing.workspace = true

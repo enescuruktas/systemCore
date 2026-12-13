@@ -300,7 +300,7 @@ export type HardwareActionRequest =
   | { kind: "hidpp_switch_host"; host_index: number }
   | { kind: "hidpp_set_os_layout"; host_index: number; os_platform_index: number }
   | { kind: "hidpp_set_disabled_keys"; disabled_mask: number }
-  | { kind: "hidpp_set_shortcut_diversion"; control_id: number; divert: boolean; remap_control_id?: number | null }
+  | { kind: "hidpp_set_shortcut_diversion"; control_id: number; divert: boolean; remap_control_id?: number | null; action?: SoftwareAction }
   | { kind: "hidpp_reset_modified_settings" }
   | { kind: "hidpp_set_mouse_dpi"; sensor_index: number; dpi: number };
 
@@ -459,3 +459,8 @@ export interface AppSnapshot {
   legacy_migration: LegacyMigrationStatus;
   last_updated_utc: string;
 }
+
+export type MacroStep = { kind: "key_down"; hid_usage: number } | { kind: "key_up"; hid_usage: number } | { kind: "delay_ms"; ms: number };
+export type SoftwareAction =
+  | { kind: "power" } | { kind: "launch"; program: number } | { kind: "macro"; steps: MacroStep[]; repeat: number }
+  | { kind: "by_app"; rules: { exe: string; action: SoftwareAction }[]; fallback: SoftwareAction | null };

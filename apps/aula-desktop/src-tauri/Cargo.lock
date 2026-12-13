@@ -2718,6 +2718,7 @@ dependencies = [
  "system-device-aula",
  "system-devices",
  "system-discovery",
+ "system-platform-windows",
  "system-protocol",
  "system-transport",
  "thiserror 2.0.21",

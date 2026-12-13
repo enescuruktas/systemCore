@@ -45,12 +45,12 @@ export function UniversalKeyboardView({
         >
           <div>
             <strong>
-              Inspection Result ({insp.mode} · {insp.status}):
+              Denetim Sonucu ({insp.mode} · {insp.status}):
             </strong>{" "}
             {insp.message}
             <div className="card-desc" style={{ marginTop: 4 }}>
-              WinRT BT ID: {insp.winrt_resolved ? "Resolved" : "Missing"} · Vendor GATT
-              Services: {insp.vendor_gatt_services_found} · Vendor HID Collections:{" "}
+              WinRT BT Kimliği: {insp.winrt_resolved ? "Çözüldü" : "Eksik"} · Üretici GATT
+              Servisleri: {insp.vendor_gatt_services_found} · Üretici HID Koleksiyonları:{" "}
               {insp.vendor_hid_collections_found} · {insp.performed_at_utc}
             </div>
           </div>
@@ -61,18 +61,18 @@ export function UniversalKeyboardView({
         <div className="card-header">
           <div>
             <h2 className="card-title">
-              {activeSummary?.display_label ?? "Selected Device"}
+              {activeSummary?.display_label ?? "Seçili Cihaz"}
             </h2>
             <p className="card-desc">
-              Transport: <strong>{session.transport}</strong> · Connection:{" "}
-              <strong>{session.connection_state}</strong> · Match:{" "}
+              Taşıma: <strong>{session.transport}</strong> · Bağlantı:{" "}
+              <strong>{session.connection_state}</strong> · Eşleşme:{" "}
               <strong>{session.analysis.match_result.level}</strong>
               {activeSummary?.vid_pid ? ` · VID:PID ${activeSummary.vid_pid}` : ""}
             </p>
           </div>
           <div className="row-actions">
             <button type="button" className="btn" onClick={onSwitchDevice}>
-              Switch Device
+              Cihaz Değiştir
             </button>
             <button
               type="button"
@@ -80,10 +80,10 @@ export function UniversalKeyboardView({
               disabled={busy}
               onClick={onAnalyzeUncached}
             >
-              {busy ? "Inspecting..." : "Deep Standard Inspect"}
+              {busy ? "İnceleniyor..." : "Derin Standart İnceleme"}
             </button>
             <button type="button" className="btn" disabled={busy} onClick={onReconnect}>
-              Reconnect
+              Yeniden Bağlan
             </button>
             {activeSummary?.remembered_binding_id && (
               <button
@@ -92,7 +92,7 @@ export function UniversalKeyboardView({
                 disabled={busy}
                 onClick={() => onForgetActive(activeSummary.remembered_binding_id!)}
               >
-                Forget
+                Unut
               </button>
             )}
           </div>
@@ -100,36 +100,36 @@ export function UniversalKeyboardView({
 
         <div className="grid-3">
           <div className="stat-tile">
-            <span className="stat-label">Standard Battery</span>
+            <span className="stat-label">Standart Pil</span>
             <div className="row-actions">
               <span className="stat-value">
-                {battery && battery.value !== null ? `${battery.value}%` : "Unavailable"}
+                {battery && battery.value !== null ? `${battery.value}%` : "Kullanılamıyor"}
               </span>
               {battery && <ProvenanceBadge provenance={battery.provenance} />}
             </div>
             <span className="card-desc">
-              {battery?.note ?? "Charging state is never inferred from percentage."}
+              {battery?.note ?? "Şarj durumu asla yüzdeden çıkarılmaz."}
             </span>
           </div>
 
           <div className="stat-tile">
-            <span className="stat-label">Protocol Match</span>
+            <span className="stat-label">Protokol Eşleşmesi</span>
             <span className="stat-value">
-              {session.analysis.match_result.selected_profile_id ?? "No Vendor Match"}
+              {session.analysis.match_result.selected_profile_id ?? "Üretici Eşleşmesi Yok"}
             </span>
             <span className="card-desc">{session.analysis.match_result.summary}</span>
           </div>
 
           <div className="stat-tile">
-            <span className="stat-label">Hardware & Driver Provenance</span>
+            <span className="stat-label">Donanım ve Sürücü Kaynak Bilgisi</span>
             <span className="stat-value">
               {bt?.device_info?.model_number ??
                 session.analysis.fingerprint.model ??
                 activeSummary?.display_label ??
-                "Not exposed"}
+                "Açığa çıkarılmadı"}
             </span>
             <span className="card-desc">
-              Hardware Mfg: {hardwareMfg ?? "Unreported"} · OS Driver:{" "}
+              Donanım Üreticisi: {hardwareMfg ?? "Bildirilmedi"} · İş. Sis. Sürücüsü:{" "}
               {driverProv ?? "—"} · FW:{" "}
               {bt?.device_info?.firmware_revision ??
                 session.analysis.fingerprint.firmware_revision ??
@@ -140,9 +140,9 @@ export function UniversalKeyboardView({
       </div>
 
       <div className="card">
-        <h3 className="card-title">Capability & Verification Matrix</h3>
+        <h3 className="card-title">Yetenek ve Doğrulama Matrisi</h3>
         <p className="card-desc">
-          Only verified capabilities for this exact transport and target are unlocked.
+          Yalnızca bu taşıma ve hedef için doğrulanmış yetenekler etkinleştirilir.
         </p>
         <div className="cap-list">
           {session.capabilities.map((cap) => (
@@ -159,33 +159,33 @@ export function UniversalKeyboardView({
 
       {bt && bt.gatt_services.length > 0 && (
         <div className="card">
-          <h3 className="card-title">Accessible GATT Services & Characteristics (Read-Only)</h3>
+          <h3 className="card-title">Erişilebilir GATT Servisleri ve Karakteristikleri (Salt Okunur)</h3>
           <div className="cap-list">
             {bt.gatt_services.map((svc) => (
               <div key={svc.uuid} className="cap-row" style={{ alignItems: "flex-start" }}>
                 <div style={{ flex: 1 }}>
-                  <strong>{svc.standard_name ?? "Vendor / Custom Service"}</strong>{" "}
+                  <strong>{svc.standard_name ?? "Üretici / Özel Servis"}</strong>{" "}
                   <span className="chip">
-                    {svc.is_standard ? "Standard" : "Non-Standard / Vendor"}
+                    {svc.is_standard ? "Standart" : "Standart Dışı / Üretici"}
                   </span>
                   <div className="card-desc">
-                    <code>{svc.uuid}</code> · {svc.characteristics.length} characteristic(s)
+                    <code>{svc.uuid}</code> · {svc.characteristics.length} karakteristik
                   </div>
                   {svc.characteristics.length > 0 && (
                     <ul className="notes-list">
                       {svc.characteristics.map((ch) => {
                         const flags = [
-                          ch.properties.read ? "Read" : null,
-                          ch.properties.write ? "Write" : null,
+                          ch.properties.read ? "Okuma" : null,
+                          ch.properties.write ? "Yazma" : null,
                           ch.properties.write_without_response ? "WriteNoResp" : null,
-                          ch.properties.notify ? "Notify" : null,
-                          ch.properties.indicate ? "Indicate" : null,
+                          ch.properties.notify ? "Bildirim" : null,
+                          ch.properties.indicate ? "Belirtme" : null,
                         ]
                           .filter(Boolean)
                           .join(", ");
                         return (
                           <li key={ch.uuid}>
-                            <code>{ch.uuid}</code> [{flags || "None"}] — {ch.access_outcome}
+                            <code>{ch.uuid}</code> [{flags || "Yok"}] — {ch.access_outcome}
                           </li>
                         );
                       })}
@@ -201,7 +201,7 @@ export function UniversalKeyboardView({
 
       {activeSummary && activeSummary.endpoints.length > 0 && (
         <div className="card">
-          <h3 className="card-title">Discovered Endpoints & HID Metadata</h3>
+          <h3 className="card-title">Keşfedilen Uç Noktalar ve HID Meta Verileri</h3>
           <div className="cap-list">
             {activeSummary.endpoints.map((ep, idx) => (
               <div key={idx} className="cap-row">
@@ -220,7 +220,7 @@ export function UniversalKeyboardView({
         session.analysis.missing_evidence.length > 0 ||
         (bt && bt.notes.length > 0)) && (
         <div className="card">
-          <h3 className="card-title">Protocol Evidence, Missing Information & Notes</h3>
+          <h3 className="card-title">Protokol Kanıtları, Eksik Bilgiler ve Notlar</h3>
           <ul className="notes-list">
             {session.analysis.explanations.map((line, i) => (
               <li key={`exp-${i}`}>{line}</li>
@@ -229,7 +229,7 @@ export function UniversalKeyboardView({
               <li key={`bt-${i}`}>{line}</li>
             ))}
             {session.analysis.missing_evidence.map((line, i) => (
-              <li key={`miss-${i}`}>Missing: {line}</li>
+              <li key={`miss-${i}`}>Eksik: {line}</li>
             ))}
           </ul>
         </div>

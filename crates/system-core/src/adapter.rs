@@ -145,6 +145,38 @@ pub struct AdapterPlan {
     pub step_count: usize,
 }
 
+/// Single step in a keyboard macro.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MacroStep {
+    KeyDown { hid_usage: u8 },
+    KeyUp { hid_usage: u8 },
+    DelayMs { ms: u16 },
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SoftwareAction {
+    #[default]
+    Power,
+    Launch {
+        program: usize,
+    },
+    Macro {
+        steps: Vec<MacroStep>,
+        repeat: u8,
+    },
+    /// Chooses the action at key-press time from the foreground application.
+    ByApp {
+        rules: Vec<AppRule>,
+        fallback: Option<Box<SoftwareAction>>,
+    },
+}
+/// Application-specific action rule; `exe` is a bare executable name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppRule {
+    pub exe: String,
+    pub action: Box<SoftwareAction>,
+}
 /// Typed hardware action requests routed through `SystemCoreApp` -> `CommandPolicyGate`.
 /// Never exposes arbitrary raw packet bytes through frontend IPC.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -220,6 +252,8 @@ pub enum HardwareActionRequest {
         control_id: u16,
         divert: bool,
         remap_control_id: Option<u16>,
+        #[serde(default)]
+        action: SoftwareAction,
     },
     HidppResetModifiedSettings,
     HidppSetMouseDpi {

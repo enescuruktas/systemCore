@@ -12,6 +12,7 @@ pub mod lighting;
 pub mod policy;
 pub mod service;
 mod shortcut;
+mod software;
 pub mod state;
 pub mod storage;
 

@@ -13,10 +13,23 @@ import type {
   WriteApprovalToken,
 } from "../types/systemcore";
 
+const ERROR_CODE_TR: Record<string, string> = {
+  invalid_request: "Geçersiz istek",
+  device_not_found: "Aygıt bulunamadı",
+  storage_error: "Depolama hatası",
+  cancelled: "İptal edildi",
+  timeout: "Zaman aşımı",
+  platform_error: "Platform hatası",
+  policy_read_only_mode: "Salt okunur mod",
+  policy_forbidden_operation: "İzin verilmeyen işlem",
+  policy_unverified_operation: "Doğrulanmamış işlem",
+};
+
 export function formatAppError(err: unknown): string {
   if (typeof err === "object" && err !== null && "message" in err) {
     const dto = err as AppErrorDto;
-    return dto.code ? `[${dto.code}] ${dto.message}` : String(dto.message);
+    const label = dto.code ? (ERROR_CODE_TR[dto.code] ?? dto.code) : "";
+    return label ? `[${label}] ${dto.message}` : String(dto.message);
   }
   return String(err);
 }
@@ -128,4 +141,8 @@ export async function subscribeSystemCoreState(
 export async function subscribePowerShortcut(handler: () => void): Promise<UnlistenFn> {
   if (!isTauriRuntime()) return () => {};
   return listen("systemcore://show-power", handler);
+}
+
+export function chooseShortcutProgram(): Promise<[number, string] | null> {
+  return invoke<[number, string] | null>("app_choose_shortcut_program");
 }

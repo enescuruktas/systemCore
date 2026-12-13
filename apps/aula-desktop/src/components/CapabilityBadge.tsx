@@ -8,26 +8,26 @@ export function CapabilityBadge({ state }: Props) {
   switch (state.status) {
     case "supported":
       return (
-        <span className="badge badge-ok" title={state.detail ?? "Supported"}>
-          Supported
+        <span className="badge badge-ok" title={state.detail ?? "Destekleniyor"}>
+          Destekleniyor
         </span>
       );
     case "unsupported":
       return (
         <span className="badge badge-muted" title={state.reason}>
-          Unsupported
+          Desteklenmiyor
         </span>
       );
     case "access_denied":
       return (
         <span className="badge badge-danger" title={state.reason}>
-          Access Denied
+          Erişim Reddedildi
         </span>
       );
     case "unknown":
       return (
         <span className="badge badge-warn" title={state.reason}>
-          Unverified
+          Doğrulanmadı
         </span>
       );
   }

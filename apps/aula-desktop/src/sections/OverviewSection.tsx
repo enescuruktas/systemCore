@@ -20,7 +20,7 @@ export function OverviewSection({ snapshot, onRefresh, onRunCommand, busy }: Pro
       {overview.official_software_warning && (
         <div className="banner banner-warn">
           <span>
-            <strong>Conflict & Write Safety:</strong> {overview.official_software_warning}
+            <strong>Çakışma ve Yazma Güvenliği:</strong> {overview.official_software_warning}
           </span>
         </div>
       )}
@@ -28,20 +28,19 @@ export function OverviewSection({ snapshot, onRefresh, onRunCommand, busy }: Pro
       {overview.identity_status.kind === "unverified_candidate" ? (
         <div className="banner banner-warn">
           <span>
-            <strong>Hardware Identity Not Verified:</strong> {overview.identity_status.reason}.{" "}
-            Verification is read-only and retried automatically; use Refresh Discovery to retry
-            now.
+            <strong>Donanım Kimliği Doğrulanmadı:</strong> {overview.identity_status.reason}.{" "}
+            Doğrulama salt okunurdur ve otomatik yeniden denenir; hemen denemek için Keşfi Yenile'yi kullanın.
           </span>
         </div>
       ) : (
         <div className="banner banner-info">
           <span>
-            <strong>Hardware Identity Verified:</strong>{" "}
+            <strong>Donanım Kimliği Doğrulandı:</strong>{" "}
             {overview.identity_status.variant === "f87_pro"
               ? "AULA F87 Pro"
               : overview.identity_status.variant}
             {snapshot.session?.identity_fingerprint
-              ? ` (0x82 fingerprint [${snapshot.session.identity_fingerprint}], read ${snapshot.session.verified_at_utc ?? "this session"})`
+              ? ` (0x82 parmak izi [${snapshot.session.identity_fingerprint}], okundu: ${snapshot.session.verified_at_utc ?? "bu oturum"})`
               : ""}
           </span>
         </div>
@@ -50,10 +49,9 @@ export function OverviewSection({ snapshot, onRefresh, onRunCommand, busy }: Pro
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Connected Keyboard Overview</h2>
+            <h2 className="card-title">Bağlı Klavye Özeti</h2>
             <p className="card-desc">
-              Hardware state is read automatically once the keyboard identity is verified; the
-              profile badge shows whether values come from the keyboard or a local cache.
+              Klavye kimliği doğrulandığında donanım durumu otomatik okunur; profil rozeti değerlerin klavyeden mi yerel önbellekten mi geldiğini gösterir.
             </p>
           </div>
           <div className="row-actions">
@@ -63,19 +61,19 @@ export function OverviewSection({ snapshot, onRefresh, onRunCommand, busy }: Pro
               disabled={overview.connection_mode !== "usb_wired" || busy}
               onClick={() => onRunCommand({ kind: "read_hardware_state" }, false)}
             >
-              {busy ? "Working..." : "Re-read & Back Up Hardware State"}
+              {busy ? "Çalışıyor..." : "Donanım Durumunu Yeniden Oku ve Yedekle"}
             </button>
             <button type="button" className="btn" onClick={onRefresh} disabled={busy}>
-              {busy ? "Refreshing..." : "Refresh Discovery"}
+              {busy ? "Yenileniyor..." : "Keşfi Yenile"}
             </button>
           </div>
         </div>
 
         <div className="grid-3">
           <div className="stat-tile">
-            <span className="stat-label">VID : PID / Product</span>
+            <span className="stat-label">VID : PID / Ürün</span>
             <span className="stat-value">
-              {overview.vid_pid ?? "Not connected"}
+              {overview.vid_pid ?? "Bağlı değil"}
             </span>
             <span className="card-desc">
               {overview.product ?? "—"} ({overview.manufacturer ?? "—"})
@@ -83,18 +81,18 @@ export function OverviewSection({ snapshot, onRefresh, onRunCommand, busy }: Pro
           </div>
 
           <div className="stat-tile">
-            <span className="stat-label">Connection Mode & State</span>
+            <span className="stat-label">Bağlantı Modu ve Durumu</span>
             <span className="stat-value">{overview.connection_mode}</span>
-            <span className="card-desc">State: {overview.connection_state}</span>
+            <span className="card-desc">Durum: {overview.connection_state}</span>
           </div>
 
           <div className="stat-tile">
-            <span className="stat-label">USB Descriptor Nominal Rate</span>
+            <span className="stat-label">USB Tanımlayıcı Nominal Hızı</span>
             <div className="row-actions">
               <span className="stat-value">
                 {overview.polling_rate_hz.value !== null
                   ? `${overview.polling_rate_hz.value} Hz`
-                  : "Unavailable"}
+                  : "Kullanılamıyor"}
               </span>
               <ProvenanceBadge provenance={overview.polling_rate_hz.provenance} />
             </div>
@@ -102,10 +100,10 @@ export function OverviewSection({ snapshot, onRefresh, onRunCommand, busy }: Pro
           </div>
 
           <div className="stat-tile">
-            <span className="stat-label">Firmware Version</span>
+            <span className="stat-label">Üretici Yazılımı Sürümü</span>
             <div className="row-actions">
               <span className="stat-value">
-                {overview.firmware_version.value ?? "Unavailable"}
+                {overview.firmware_version.value ?? "Kullanılamıyor"}
               </span>
               <ProvenanceBadge provenance={overview.firmware_version.provenance} />
             </div>
@@ -113,12 +111,12 @@ export function OverviewSection({ snapshot, onRefresh, onRunCommand, busy }: Pro
           </div>
 
           <div className="stat-tile">
-            <span className="stat-label">Battery Level</span>
+            <span className="stat-label">Pil Seviyesi</span>
             <div className="row-actions">
               <span className="stat-value">
                 {overview.battery_percent.value !== null
                   ? `${overview.battery_percent.value}%`
-                  : "Unavailable"}
+                  : "Kullanılamıyor"}
               </span>
               <ProvenanceBadge provenance={overview.battery_percent.provenance} />
             </div>
@@ -126,12 +124,12 @@ export function OverviewSection({ snapshot, onRefresh, onRunCommand, busy }: Pro
           </div>
 
           <div className="stat-tile">
-            <span className="stat-label">Active Desktop Profile</span>
+            <span className="stat-label">Etkin Masaüstü Profili</span>
             <div className="row-actions">
               <span className="stat-value">{active_profile.name}</span>
               <StateOriginBadge origin={active_profile.state_origin} />
             </div>
-            <span className="card-desc">Updated: {active_profile.updated_at_utc}</span>
+            <span className="card-desc">Güncellendi: {active_profile.updated_at_utc}</span>
           </div>
         </div>
       </div>
@@ -139,10 +137,9 @@ export function OverviewSection({ snapshot, onRefresh, onRunCommand, busy }: Pro
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Detected HID Channels ({overview.channels.length})</h2>
+            <h2 className="card-title">Algılanan HID Kanalları ({overview.channels.length})</h2>
             <p className="card-desc">
-              Windows splits MI_01 into separate Top-Level Collections. Multiple collections share
-              0xFF00:0x0001 and are disambiguated by Feature length (6 B vs 520 B).
+              Windows, MI_01 arayüzünü ayrı Top-Level Collection'lara böler. Birden çok koleksiyon 0xFF00:0x0001 değerini paylaşır ve Feature uzunluğuyla (6 B / 520 B) ayırt edilir.
             </p>
           </div>
         </div>
@@ -151,18 +148,18 @@ export function OverviewSection({ snapshot, onRefresh, onRunCommand, busy }: Pro
           <table className="table">
             <thead>
               <tr>
-                <th>Collection</th>
+                <th>Koleksiyon</th>
                 <th>MI</th>
                 <th>UsagePage : Usage</th>
-                <th>In / Out / Feat (B)</th>
-                <th>Feature Access</th>
+                <th>Giriş / Çıkış / Feat (B)</th>
+                <th>Feature Erişimi</th>
               </tr>
             </thead>
             <tbody>
               {overview.channels.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="card-desc">
-                    No AULA HID channels connected.
+                    Bağlı AULA HID kanalı yok.
                   </td>
                 </tr>
               ) : (
@@ -190,7 +187,7 @@ export function OverviewSection({ snapshot, onRefresh, onRunCommand, busy }: Pro
 
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Key Capability Summary</h2>
+          <h2 className="card-title">Temel Yetenek Özeti</h2>
         </div>
         <div className="grid-2">
           {(

@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { chooseShortcutProgram } from "../../api/systemcore";
+import { ActionLibrary } from "./ActionLibrary";
+import { buildAction, blocksToSteps, loadLibrary, saveLibrary, type Library, type SavedAssignment } from "./macro";
+import type { SoftwareAction } from "../../types/systemcore";
 import { BatteryCharging, Keyboard, MousePointer, RefreshCw } from "lucide-react";
 import type {
   HardwareActionPlan,
@@ -28,6 +32,26 @@ export function LogitechControlPanel({
   onPlanPersistent,
   onConfirmPlan,
 }: LogitechControlPanelProps) {
+  const [lib, setLib] = useState<Library>(loadLibrary);
+  const activeProfile = lib.profiles.find(p => p.id === lib.active) ?? lib.profiles[0];
+  const record = (id: number, a: SavedAssignment | null) => {
+    const assignments = { ...activeProfile.assignments };
+    if (a) assignments[id] = a; else delete assignments[id];
+    const next = { ...lib, profiles: lib.profiles.map(p => p.id === activeProfile.id ? { ...p, assignments } : p) };
+    saveLibrary(next); setLib(next);
+    return next;
+  };
+  const activate = (id: number, next: Library, fallback?: SoftwareAction) => {
+    const action = buildAction(next, id) ?? fallback;
+    if (action) void onExecute({kind:"hidpp_set_shortcut_diversion", control_id:id, divert:true, remap_control_id:null, action});
+  };
+  const forget = (id: number) => record(id, null);
+  const assign = (id: number, action: SoftwareAction, label: string, macroId?: string) => {
+    if (window.confirm(`Bu özel tuş, SystemCore açık olduğu sürece şunu çalıştıracak: ${label}. Donanıma kalıcı yazılmaz. Devam edilsin mi?`)) {
+      const kind = action.kind as "power" | "macro" | "launch";
+      activate(id, record(id, { kind, label, macroId, program: action.kind === "launch" ? action.program : undefined }), action);
+    }
+  };
   const [pendingPlan, setPendingPlan] = useState<{
     plan: HardwareActionPlan;
     req: HardwareActionRequest;
@@ -68,7 +92,7 @@ export function LogitechControlPanel({
               }
             >
               <RefreshCw size={14} />
-              <span style={{ marginLeft: "0.35rem" }}>HID++ Yenile</span>
+              <span style={{ marginLeft: "0.35rem" }}>Aygıtı Yenile</span>
             </button>
           </div>
         </div>
@@ -77,9 +101,9 @@ export function LogitechControlPanel({
             Firmware: {hidpp.firmware_versions.join(" · ")}
           </p>
         )}
-        {active && <p role="status">Özel tuş SystemCore güç sayfasını açar. Önceki işlevi geri yüklemek için üstteki kilit düğmesini kullanın.</p>}
+        {active && <p role="status">Aktif yazılım kısayolu çalışıyor. Önceki işlevi geri yüklemek ve diğer ayarları açmak için üstteki kilit düğmesini kullanın.</p>}
         {hidpp.feature_versions && <details>
-          <summary>HID++ özellik sürümleri</summary>
+          <summary>Gelişmiş aygıt ayrıntıları (HID++ özellik sürümleri)</summary>
           <p className="muted">{Object.entries(hidpp.feature_versions).map(([id,v]) => "0x" + Number(id).toString(16).padStart(4,"0").toUpperCase() + " v" + v).join(" · ")}</p>
         </details>}
       </div>
@@ -125,7 +149,7 @@ export function LogitechControlPanel({
               <div className="row-between">
                 <div className="row-wrap">
                   <BatteryCharging size={16} />
-                  <strong>Unified Battery (0x1004)</strong>
+                  <strong>Pil Durumu (Donanım)</strong>
                 </div>
                 <span className="badge badge-ok">
                   {hidpp.battery.percent !== null && hidpp.battery.percent !== undefined
@@ -140,7 +164,7 @@ export function LogitechControlPanel({
           {hidpp.host_count > 0 && (
             <div className="card">
               <div className="row-between">
-                <strong>Easy-Switch Kanalları (0x1814 / 0x1815)</strong>
+                <strong>Easy-Switch Kanalları (Donanım)</strong>
                 <span className="badge badge-info">
                 Etkin kanal {hidpp.current_host == null ? "?" : hidpp.current_host + 1} / {hidpp.host_count}
                 </span>
@@ -196,7 +220,7 @@ export function LogitechControlPanel({
           {hidpp.fn_lock && (
             <div className="card">
               <div className="row-between">
-                <strong>Fn Kilidi / İşlev Tuşu Modu (0x{hidpp.fn_lock.feature_id.toString(16).toUpperCase()})</strong>
+                <strong>Fn Kilidi / İşlev Tuşu Modu (Donanım)</strong>
                 <span className="badge badge-ok">
                   {hidpp.fn_lock.fn_inverted ? "F1–F12 Birincil" : "Medya Kısayolları Birincil"}
                 </span>
@@ -226,7 +250,7 @@ export function LogitechControlPanel({
           {hidpp.os_platforms.length > 0 && (
             <div className="card">
               <div className="row-between">
-                <strong>İşletim Sistemi Düzeni (0x4531 MultiPlatform)</strong>
+                <strong>İşletim Sistemi Düzeni (Donanım)</strong>
                 <span className="badge badge-info">
                 Seçili düzen {hidpp.os_platforms.find(o => o.index === hidpp.current_os_platform)?.label ?? hidpp.current_os_platform ?? "?"}
                 </span>
@@ -256,7 +280,7 @@ export function LogitechControlPanel({
           {!!hidpp.disableable_keys_mask && hidpp.disabled_keys_mask != null && (
             <div className="card">
               <div className="row-between">
-                <strong>Tuş Devre Dışı Bırakma (0x4521 DisableKeys)</strong>
+                <strong>Tuş Devre Dışı Bırakma (Donanım)</strong>
                 <span className="badge badge-info">
                   Maske: 0x{(hidpp.disabled_keys_mask ?? 0).toString(16).toUpperCase()}
                 </span>
@@ -273,21 +297,41 @@ export function LogitechControlPanel({
               </div>
             </div>
           )}
+          {hidpp.k380s && <ActionLibrary lib={lib} setLib={setLib} />}
           {hidpp.k380s && hidpp.controls.filter(({info,diverted,persistent_remap,remapped_cid}) =>
             shortcuts[info.control_id] && info.divertable && (info.flags & 0x89) === 0 && (info.flags & 6) !== 0 &&
             !diverted && !persistent_remap && (remapped_cid == null || remapped_cid === info.control_id)
-          ).map(({info}) => (
-            <div className="card row-between" key={"action" + info.control_id}>
-              <span>{shortcuts[info.control_id]} · Geçici özel tuş</span>
-              <button className="btn" disabled={locked} onClick={() => {
-                if (window.confirm("Bu özel tuş kilitlenene kadar SystemCore güç sayfasını açacak. Devam edilsin mi?"))
-                  void onExecute({kind:"hidpp_set_shortcut_diversion", control_id:info.control_id, divert:true, remap_control_id:null});
-              }}>Güç sayfasına ata</button>
-            </div>
-          ))}
+          ).map(({info}) => {
+            const saved = activeProfile.assignments[info.control_id];
+            return (
+            <div className="card" key={"action" + info.control_id}>
+              <div className="row-between">
+                <strong>{shortcuts[info.control_id]}</strong>
+                <span className="badge badge-info">Yazılım eylemi · geçici (uygulama açıkken)</span>
+              </div>
+              <p className="card-desc">Profil "{activeProfile.name}": {saved ? saved.label : "atama yok"}</p>
+              <span className="row-wrap">
+                <button className="btn" disabled={locked} onClick={() => assign(info.control_id, {kind:"power"}, "SystemCore güç sayfası")}>Güç sayfası</button>
+                <button className="btn" disabled={locked} onClick={async () => {
+                  const r = await chooseShortcutProgram();
+                  if (r) assign(info.control_id, {kind:"launch", program:r[0]}, `Uygulama: ${r[1]}`);
+                }}>Uygulama başlat…</button>
+                <select disabled={locked || lib.macros.length === 0} value="" aria-label="Makro ata"
+                  onChange={e => {
+                    const m = lib.macros.find(x => x.id === e.target.value);
+                    if (m) assign(info.control_id, {kind:"macro", steps:blocksToSteps(m.blocks), repeat:m.repeat}, `Makro: ${m.name}`, m.id);
+                  }}>
+                  <option value="">{lib.macros.length ? "Makro ata…" : "Önce makro oluşturun"}</option>
+                  {lib.macros.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+                {buildAction(lib, info.control_id) && <button className="btn" disabled={locked} onClick={() => { if (window.confirm("Kayıtlı atamalar bu tuşa etkinleştirilsin mi? Donanıma kalıcı yazılmaz.")) activate(info.control_id, lib); }}>Kayıtlı atamaları etkinleştir</button>}
+                {saved && <button className="btn btn-danger" onClick={() => forget(info.control_id)}>Kaydı sil</button>}
+              </span>
+            </div>);
+          })}
           {hidpp.controls.filter(c => c.info.remappable && !c.diverted && !c.persistent_remap).map(c => (
             <label className="card row-between" key={c.info.control_id}>
-              Kısayol 0x{c.info.control_id.toString(16)} · Geçici atama
+              <span>{shortcuts[c.info.control_id] ?? `Kısayol 0x${c.info.control_id.toString(16)}`} · Donanım geçici eşleme</span>
               <select disabled={locked}
                 value={c.remapped_cid ?? c.info.control_id}
                 onChange={e => void onExecute({kind:"hidpp_set_shortcut_diversion", control_id:c.info.control_id,

@@ -20,22 +20,19 @@ export function SettingsSection({
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Session Safety & Write Boundaries</h2>
+            <h2 className="card-title">Oturum Güvenliği ve Yazma Sınırları</h2>
             <p className="card-desc">
-              SystemCore reads and verifies the keyboard automatically and opens every session
-              read-only. Writes need an explicit unlock (also available in the top bar), per-action
-              confirmation, backup and readback; unverified or unsupported opcodes stay blocked at
-              the Rust layer.
+              SystemCore klavyeyi otomatik okur ve doğrular, her oturumu salt okunur açar. Yazma için açık bir kilit açma (üst çubukta da bulunur), işlem başına onay, yedekleme ve geri okuma gerekir; doğrulanmamış veya desteklenmeyen işlem kodları Rust katmanında engelli kalır.
             </p>
           </div>
         </div>
 
         <div className="grid-2">
           <div className="stat-tile">
-            <strong>Read-Only Session Lock</strong>
+            <strong>Salt Okunur Oturum Kilidi</strong>
             <span className="card-desc">
-              Current state:{" "}
-              <strong>{snapshot.read_only_mode ? "Locked (Read-Only)" : "Unlocked"}</strong>
+              Mevcut durum:{" "}
+              <strong>{snapshot.read_only_mode ? "Kilitli (Salt Okunur)" : "Kilit açık"}</strong>
             </span>
             <div className="row-actions" style={{ marginTop: 8 }}>
               <button
@@ -45,17 +42,16 @@ export function SettingsSection({
                 onClick={() => onToggleReadOnly(!snapshot.read_only_mode)}
               >
                 {snapshot.read_only_mode
-                  ? "Unlock Session for Verified Writes"
-                  : "Re-Lock Read-Only Mode"}
+                  ? "Doğrulanmış Yazmalar İçin Oturum Kilidini Aç"
+                  : "Salt Okunur Modu Yeniden Kilitle"}
               </button>
             </div>
           </div>
 
           <div className="stat-tile">
-            <strong>Dry-Run Frame Inspector</strong>
+            <strong>Dry-Run Çerçeve Denetleyicisi</strong>
             <span className="card-desc">
-              Validates command ranges, checksums, and 520-byte Feature plans in Rust without
-              touching hardware.
+              Komut aralıklarını, sağlama toplamlarını ve 520 baytlık Feature planlarını donanıma dokunmadan Rust'ta doğrular.
             </span>
             <label className="row-actions" style={{ marginTop: 8, fontSize: "0.85rem" }}>
               <input
@@ -63,7 +59,7 @@ export function SettingsSection({
                 checked={dryRun}
                 onChange={(e) => onToggleDryRun(e.target.checked)}
               />
-              Enable Dry-Run Mode
+              Dry-Run Modunu Etkinleştir
             </label>
           </div>
         </div>
@@ -71,22 +67,17 @@ export function SettingsSection({
 
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Hardware Safety Policy</h2>
+          <h2 className="card-title">Donanım Güvenlik Politikası</h2>
         </div>
         <ul className="card-desc" style={{ lineHeight: 1.7, paddingLeft: 20 }}>
           <li>
-            <strong>Firmware Safety:</strong> Bootloader, DFU, ISP, and firmware flashing commands
-            are permanently blocked by the Rust protocol allowlist.
+            <strong>Üretici Yazılımı Güvenliği:</strong> Bootloader, DFU, ISP ve yazılım yükleme komutları Rust protokol izin listesi tarafından kalıcı olarak engellenir.
           </li>
           <li>
-            <strong>Shared VID:PID Guard:</strong> `258A:010C` is shared across several AULA
-            boards. Capabilities are enabled only after the keyboard's own 0x82 fingerprint is read
-            in the current session, and every write re-checks it.
+            <strong>Ortak VID:PID Koruması:</strong> `258A:010C` birkaç AULA kartı arasında paylaşılır. Yetenekler yalnızca klavyenin kendi 0x82 parmak izi geçerli oturumda okunduktan sonra etkinleşir ve her yazma bunu yeniden denetler.
           </li>
           <li>
-            <strong>Manufacturer Conflict Avoidance:</strong> Always exit the official AULA driver
-            before performing live HID writes to prevent concurrent `HidD_SetFeature` races on
-            `MI_01&COL05` / `COL06`.
+            <strong>Üretici Çakışmasından Kaçınma:</strong> `MI_01&COL05` / `COL06` üzerinde eşzamanlı `HidD_SetFeature` çakışmalarını önlemek için canlı HID yazmalarından önce resmî AULA sürücüsünden çıkın.
           </li>
         </ul>
       </div>

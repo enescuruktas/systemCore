@@ -3,25 +3,25 @@ import type { DataProvenance, StateOrigin } from "../types/aula";
 export function ProvenanceBadge({ provenance }: { provenance: DataProvenance }) {
   switch (provenance) {
     case "measured":
-      return <span className="badge badge-ok">Measured</span>;
+      return <span className="badge badge-ok">Ölçüldü</span>;
     case "cached":
-      return <span className="badge badge-info">Cached</span>;
+      return <span className="badge badge-info">Önbellekte</span>;
     case "estimated":
-      return <span className="badge badge-warn">Estimated</span>;
+      return <span className="badge badge-warn">Tahmini</span>;
     case "unverified":
-      return <span className="badge badge-warn">Unverified</span>;
+      return <span className="badge badge-warn">Doğrulanmadı</span>;
     case "unavailable":
-      return <span className="badge badge-muted">Unavailable</span>;
+      return <span className="badge badge-muted">Kullanılamıyor</span>;
   }
 }
 
 export function StateOriginBadge({ origin }: { origin: StateOrigin }) {
   switch (origin) {
     case "verified_hardware":
-      return <span className="badge badge-ok">Verified Hardware</span>;
+      return <span className="badge badge-ok">Doğrulanmış Donanım</span>;
     case "cached_local":
-      return <span className="badge badge-info">Cached Local Draft</span>;
+      return <span className="badge badge-info">Yerel Önbellek Taslağı</span>;
     case "default_template":
-      return <span className="badge badge-muted">Default Template</span>;
+      return <span className="badge badge-muted">Varsayılan Şablon</span>;
   }
 }

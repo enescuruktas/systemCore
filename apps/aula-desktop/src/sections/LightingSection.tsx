@@ -24,21 +24,21 @@ interface Props {
 }
 
 const EFFECTS: Array<{ value: LightingEffect; label: string }> = [
-  { value: "off", label: "Off (LEDs Disabled)" },
-  { value: "static", label: "Static (Always On)" },
-  { value: "breathing", label: "Breathing" },
-  { value: "rainbow_wave", label: "Rainbow" },
-  { value: "reactive_single", label: "Flash Away" },
-  { value: "raindrop", label: "Raindrops" },
-  { value: "reactive_ripple", label: "Ripples" },
-  { value: "starlight", label: "Twinkling Stars" },
-  { value: "snake", label: "Retro Snake" },
-  { value: "neon_stream", label: "Neon Stream" },
-  { value: "aurora", label: "Reactive (Shadow)" },
-  { value: "sine_wave", label: "Sine Wave" },
-  { value: "vortex", label: "Windmill" },
-  { value: "spectrum_cycle", label: "Color Waterfall" },
-  { value: "fireworks", label: "Blossoming" },
+  { value: "off", label: "Kapalı (LED'ler Devre Dışı)" },
+  { value: "static", label: "Sabit (Her Zaman Açık)" },
+  { value: "breathing", label: "Nefes Alma" },
+  { value: "rainbow_wave", label: "Gökkuşağı" },
+  { value: "reactive_single", label: "Parlayıp Sönme" },
+  { value: "raindrop", label: "Yağmur Damlaları" },
+  { value: "reactive_ripple", label: "Dalgacıklar" },
+  { value: "starlight", label: "Yanıp Sönen Yıldızlar" },
+  { value: "snake", label: "Retro Yılan" },
+  { value: "neon_stream", label: "Neon Akışı" },
+  { value: "aurora", label: "Reaktif (Gölge)" },
+  { value: "sine_wave", label: "Sinüs Dalgası" },
+  { value: "vortex", label: "Yel Değirmeni" },
+  { value: "spectrum_cycle", label: "Renk Şelalesi" },
+  { value: "fireworks", label: "Çiçek Açma" },
 ];
 
 const SIDE_MODES: SideLightMode[] = ["off", "static", "breathing", "flow", "neon"];
@@ -129,10 +129,10 @@ export function LightingSection({
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Global RGB Lighting</h2>
+            <h2 className="card-title">Genel RGB Aydınlatma</h2>
             <p className="card-desc">
-              F87 Pro wired 0x04/0x0A updates onboard keyboard memory directly with automatic
-              pre-write backup and readback verification.
+              F87 Pro kablolu 0x04/0x0A, klavyenin dahili belleğini doğrudan günceller; otomatik
+              yazma öncesi yedekleme ve geri okuma doğrulaması içerir.
             </p>
           </div>
           <div className="row-actions">
@@ -146,28 +146,28 @@ export function LightingSection({
             <span>
               <strong>
                 {rgbCap.state.status === "unsupported"
-                  ? "Not Supported:"
+                  ? "Desteklenmiyor:"
                   : rgbCap.state.status === "access_denied"
-                    ? "Access Denied:"
-                    : "Waiting For Identity Verification:"}
+                    ? "Erişim Reddedildi:"
+                    : "Kimlik Doğrulaması Bekleniyor:"}
               </strong>{" "}
-              {rgbCap.state.reason} Local profile drafts remain editable; hardware controls stay
-              disabled.
+              {rgbCap.state.reason} Yerel profil taslakları düzenlenebilir kalır; donanım kontrolleri
+              devre dışı kalır.
             </span>
           </div>
         )}
         {rgbCap && rgbCap.state.status === "supported" && snapshot.read_only_mode && !dryRun && (
           <div className="banner banner-info" style={{ marginBottom: 14 }}>
             <span>
-              Hardware writes are locked for this session. Use <strong>Unlock Writes</strong> in
-              the top bar to enable them; persistent writes still need per-action confirmation.
+              Donanım yazmaları bu oturum için kilitli. Etkinleştirmek için üst çubuktaki <strong>Yazmaların Kilidini Aç</strong>
+              düğmesini kullanın; kalıcı yazmalar yine de işlem başına onay gerektirir.
             </span>
           </div>
         )}
 
         <div className="form-grid">
           <div className="field">
-            <label htmlFor="rgb-effect">Hardware Effect</label>
+            <label htmlFor="rgb-effect">Donanım Efekti</label>
             <select
               id="rgb-effect"
               className="select"
@@ -186,7 +186,7 @@ export function LightingSection({
 
 
           <div className="field">
-            <label htmlFor="rgb-brightness">Brightness ({lighting.brightness}/4)</label>
+            <label htmlFor="rgb-brightness">Parlaklık ({lighting.brightness}/4)</label>
             <input
               id="rgb-brightness"
               type="range"
@@ -200,7 +200,7 @@ export function LightingSection({
           </div>
 
           <div className="field">
-            <label htmlFor="rgb-speed">Speed ({lighting.speed}/4)</label>
+            <label htmlFor="rgb-speed">Hız ({lighting.speed}/4)</label>
             <input
               id="rgb-speed"
               type="range"
@@ -212,7 +212,7 @@ export function LightingSection({
           </div>
 
           <div className="field">
-            <label htmlFor="rgb-color">Primary Color</label>
+            <label htmlFor="rgb-color">Ana Renk</label>
             <input
               id="rgb-color"
               type="color"
@@ -225,7 +225,7 @@ export function LightingSection({
           </div>
 
           <div className="field">
-            <label htmlFor="rgb-rainbow">Palette Mode</label>
+            <label htmlFor="rgb-rainbow">Palet Modu</label>
             <select
               id="rgb-rainbow"
               className="select"
@@ -234,8 +234,8 @@ export function LightingSection({
                 updateLighting({ rainbow_mode: e.target.value === "rainbow" })
               }
             >
-              <option value="rainbow">Rainbow Cycle</option>
-              <option value="custom">Custom Single Color</option>
+              <option value="rainbow">Gökkuşağı Döngüsü</option>
+              <option value="custom">Özel Tek Renk</option>
             </select>
           </div>
         </div>
@@ -247,7 +247,7 @@ export function LightingSection({
               checked={confirmFlash}
               onChange={(e) => setConfirmFlash(e.target.checked)}
             />
-            Confirm onboard keyboard write (auto-backup + readback)
+            Klavye belleğine yazmayı onayla (otomatik yedek + geri okuma)
           </label>
 
           <button
@@ -261,7 +261,7 @@ export function LightingSection({
               )
             }
           >
-            {dryRun ? "Dry-Run Lighting Write" : "Apply & Commit to Keyboard"}
+            {dryRun ? "Deneme: Aydınlatma Yazma" : "Uygula ve Klavyeye Yaz"}
           </button>
         </div>
       </div>
@@ -269,9 +269,9 @@ export function LightingSection({
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Per-Key RGB Matrix Editor</h2>
+            <h2 className="card-title">Tuş Başına RGB Matris Düzenleyici</h2>
             <p className="card-desc">
-              Select a key on the 87-key layout to assign custom per-key draft colors.
+              87 tuşlu düzende bir tuş seçerek tuş başına özel taslak renkler atayın.
             </p>
           </div>
           {perKeyCap && <CapabilityBadge state={perKeyCap.state} />}
@@ -286,12 +286,12 @@ export function LightingSection({
 
         <div className="row-actions" style={{ marginTop: 14 }}>
           <span className="card-desc">
-            Selected key:{" "}
-            <strong>{selectedKey ? `${selectedKey.label} (${selectedKey.id})` : "None"}</strong>
+            Seçili tuş:{" "}
+            <strong>{selectedKey ? `${selectedKey.label} (${selectedKey.id})` : "Yok"}</strong>
           </span>
           {selectedKey && (
             <input
-              aria-label="Selected key color"
+              aria-label="Seçili tuş rengi"
               type="color"
               className="input"
               value={rgbToHex(selectedKeyColor)}
@@ -312,7 +312,7 @@ export function LightingSection({
               )
             }
           >
-            {dryRun ? "Dry-Run Per-Key" : "Preview Per-Key"}
+            {dryRun ? "Deneme: Tuş Başına" : "Tuş Başına Önizleme"}
           </button>
           <label className="row-actions" style={{ fontSize: "0.82rem" }}>
             <input
@@ -320,7 +320,7 @@ export function LightingSection({
               checked={confirmPerKeyFlash}
               onChange={(e) => setConfirmPerKeyFlash(e.target.checked)}
             />
-            Confirm persistent per-key write
+            Kalıcı tuş başına yazmayı onayla
           </label>
           <button
             type="button"
@@ -336,7 +336,7 @@ export function LightingSection({
               )
             }
           >
-            {dryRun ? "Dry-Run Per-Key Commit" : "Commit Per-Key to Keyboard"}
+            {dryRun ? "Deneme: Tuş Başına Yazma" : "Tuş Başına Renkleri Klavyeye Yaz"}
           </button>
         </div>
       </div>
@@ -345,14 +345,14 @@ export function LightingSection({
         <div className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">Side Lighting (F87 Pro Variants)</h2>
-              <p className="card-desc">Independent chassis flank LED strip settings.</p>
+              <h2 className="card-title">Yan Aydınlatma (F87 Pro Varyantları)</h2>
+              <p className="card-desc">Gövde yan LED şeridi için bağımsız ayarlar.</p>
             </div>
             {sideCap && <CapabilityBadge state={sideCap.state} />}
           </div>
           <div className="form-grid">
             <div className="field">
-              <label htmlFor="side-mode">Mode</label>
+              <label htmlFor="side-mode">Mod</label>
               <select
                 id="side-mode"
                 className="select"
@@ -367,7 +367,7 @@ export function LightingSection({
               </select>
             </div>
             <div className="field">
-              <label htmlFor="side-color">Color</label>
+              <label htmlFor="side-color">Renk</label>
               <input
                 id="side-color"
                 type="color"
@@ -377,7 +377,7 @@ export function LightingSection({
               />
             </div>
             <div className="field">
-              <label htmlFor="side-brightness">Brightness ({side.brightness}/4)</label>
+              <label htmlFor="side-brightness">Parlaklık ({side.brightness}/4)</label>
               <input
                 id="side-brightness"
                 type="range"
@@ -388,7 +388,7 @@ export function LightingSection({
               />
             </div>
             <div className="field">
-              <label htmlFor="side-speed">Speed ({side.speed}/4)</label>
+              <label htmlFor="side-speed">Hız ({side.speed}/4)</label>
               <input
                 id="side-speed"
                 type="range"
@@ -406,7 +406,7 @@ export function LightingSection({
                 checked={confirmSideFlash}
                 onChange={(e) => setConfirmSideFlash(e.target.checked)}
               />
-              Confirm persistent side light write
+              Kalıcı yan ışık yazmayı onayla
             </label>
             <button
               type="button"
@@ -416,7 +416,7 @@ export function LightingSection({
                 onRunCommand({ kind: "set_side_light", payload: side }, confirmSideFlash)
               }
             >
-              {dryRun ? "Dry-Run Side Light" : "Apply Side Light"}
+              {dryRun ? "Deneme: Yan Işık" : "Yan Işığı Uygula"}
             </button>
           </div>
         </div>
@@ -424,16 +424,16 @@ export function LightingSection({
         <div className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">Reactive Lighting Integrations</h2>
+              <h2 className="card-title">Reaktif Aydınlatma Entegrasyonları</h2>
               <p className="card-desc">
-                Audio WASAPI & system telemetry streaming require verified live per-key frames.
+                Ses (WASAPI) ve sistem telemetrisi akışı, doğrulanmış canlı tuş başına kareler gerektirir.
               </p>
             </div>
           </div>
           <div className="field" style={{ gap: 12 }}>
             <div className="stat-tile">
               <div className="row-actions">
-                <strong>Music-Reactive Lighting</strong>
+                <strong>Müziğe Duyarlı Aydınlatma</strong>
                 {musicCap && <CapabilityBadge state={musicCap.state} />}
               </div>
               <span className="card-desc">{musicCap?.notes ?? ""}</span>
@@ -453,16 +453,16 @@ export function LightingSection({
                   }
                 >
                   {dryRun
-                    ? "Dry-Run Music Stream"
+                    ? "Deneme: Müzik Akışı"
                     : reactiveMode === "music"
-                      ? "Stop Music-Reactive"
-                      : "Start Music-Reactive"}
+                      ? "Müziğe Duyarlı Modu Durdur"
+                      : "Müziğe Duyarlı Modu Başlat"}
                 </button>
               </div>
             </div>
             <div className="stat-tile">
               <div className="row-actions">
-                <strong>System Telemetry-Reactive Lighting</strong>
+                <strong>Sistem Telemetrisine Duyarlı Aydınlatma</strong>
                 {telemCap && <CapabilityBadge state={telemCap.state} />}
               </div>
               <span className="card-desc">{telemCap?.notes ?? ""}</span>
@@ -482,10 +482,10 @@ export function LightingSection({
                   }
                 >
                   {dryRun
-                    ? "Dry-Run Telemetry Stream"
+                    ? "Deneme: Telemetri Akışı"
                     : reactiveMode === "telemetry"
-                      ? "Stop Telemetry-Reactive"
-                      : "Start CPU Telemetry-Reactive"}
+                      ? "Telemetriye Duyarlı Modu Durdur"
+                      : "CPU Telemetrisine Duyarlı Modu Başlat"}
                 </button>
               </div>
             </div>

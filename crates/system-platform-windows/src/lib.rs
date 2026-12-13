@@ -10,6 +10,8 @@ pub mod bluetooth;
 #[cfg(windows)]
 pub mod hid;
 #[cfg(windows)]
+pub mod keyboard_output;
+#[cfg(windows)]
 pub mod lighting;
 #[cfg(windows)]
 pub mod raii;

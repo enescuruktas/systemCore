@@ -20,12 +20,13 @@ struct Worker {
 impl Worker {
     fn finish(self) -> AppResult<()> {
         self.stop.store(true, Ordering::Release);
-        self.task.join().ok().and_then(Result::ok).ok_or_else(||AppError::Platform("Shortcut stopped without a verified restore. Reconnect the keyboard and Analyze. No settings were replayed.".into()))
+        self.task.join().ok().and_then(Result::ok).ok_or_else(||AppError::Platform("Kısayol doğrulanmış geri yükleme olmadan durdu. Klavyeyi yeniden bağlayıp Analiz çalıştırın. Hiçbir ayar yeniden uygulanmadı.".into()))
     }
 }
 #[derive(Default)]
 pub(crate) struct ShortcutRunner {
     handler: Mutex<Option<Handler>>,
+    pub(crate) programs: crate::software::Programs,
     worker: Mutex<Option<Worker>>,
 }
 impl ShortcutRunner {
@@ -35,6 +36,7 @@ impl ShortcutRunner {
         mut hid: Box<dyn HidTransport>,
         state: HidppDeviceState,
         cid: u16,
+        action: &system_core::adapter::SoftwareAction,
     ) -> AppResult<()> {
         let handler = self
             .handler
@@ -42,15 +44,16 @@ impl ShortcutRunner {
             .ok()
             .and_then(|h| h.clone())
             .ok_or_else(|| {
-                AppError::InvalidRequest("No desktop shortcut handler is registered".into())
+                AppError::InvalidRequest("Masaüstü kısayol işleyicisi kayıtlı değil".into())
             })?;
+        let play = self.programs.prepare(action, handler)?;
         let mut active = self
             .worker
             .lock()
-            .map_err(|_| AppError::Platform("Shortcut service unavailable".into()))?;
+            .map_err(|_| AppError::Platform("Kısayol servisi kullanılamıyor".into()))?;
         if active.is_some() {
             return Err(AppError::InvalidRequest(
-                "Release the active shortcut first".into(),
+                "Önce etkin kısayolu serbest bırakın".into(),
             ));
         }
         let (tx, rx) = mpsc::channel();
@@ -59,13 +62,41 @@ impl ShortcutRunner {
         let task = thread::Builder::new()
             .name("special-key".into())
             .spawn(move || {
-                client.run_shortcut(hid.as_mut(), &state, cid, &signal, tx, handler.as_ref())
+                let (press, queue) = mpsc::sync_channel::<()>(1);
+                let cancel = signal.clone();
+                let worker = thread::Builder::new()
+                    .name("shortcut-action".into())
+                    .spawn(move || {
+                        while queue.recv().is_ok() {
+                            if cancel.load(Ordering::Acquire) {
+                                break;
+                            }
+                            if !play(&cancel) {
+                                cancel.store(true, Ordering::Release);
+                                break;
+                            }
+                        }
+                    })
+                    .map_err(|_| {
+                        system_core::SystemCoreError::ProtocolError(
+                            "Action handler unavailable".into(),
+                        )
+                    })?;
+                let result = client.run_shortcut(hid.as_mut(), &state, cid, &signal, tx, &|| {
+                    !matches!(press.try_send(()), Err(mpsc::TrySendError::Disconnected(_)))
+                });
+                signal.store(true, Ordering::Release);
+                drop(press);
+                let _ = worker.join();
+                result
             })
-            .map_err(|_| AppError::Platform("Could not start the shortcut handler".into()))?;
+            .map_err(|_| AppError::Platform("Kısayol işleyicisi başlatılamadı".into()))?;
         let worker = Worker { stop, task };
         if rx.recv_timeout(Duration::from_secs(9)).is_err() {
             worker.finish()?;
-            return Err(AppError::Timeout("Shortcut activation timed out".into()));
+            return Err(AppError::Timeout(
+                "Kısayol etkinleştirme zaman aşımına uğradı".into(),
+            ));
         }
         *active = Some(worker);
         Ok(())
@@ -74,7 +105,7 @@ impl ShortcutRunner {
         let mut worker = self
             .worker
             .lock()
-            .map_err(|_| AppError::Platform("Shortcut service unavailable".into()))?;
+            .map_err(|_| AppError::Platform("Kısayol servisi kullanılamıyor".into()))?;
         if let Some(w) = worker.take() {
             w.finish()?
         }
@@ -130,7 +161,7 @@ impl SystemCoreApp {
                 }
                 s.read_only_mode = true;
                 s.write_unlocked = false;
-                s.analysis.explanations.push(if restored{"HID++ session ended. Wake the keyboard and reconnect to read current settings."}else{"HID++ connection lost. Shortcut restoration could not be verified. Reconnect and Analyze before continuing."}.into());
+                s.analysis.explanations.push(if restored{"HID++ oturumu sona erdi. Güncel ayarları okumak için klavyeyi uyandırıp yeniden bağlanın."}else{"HID++ bağlantısı kesildi. Kısayol geri yüklemesi doğrulanamadı. Devam etmeden önce yeniden bağlanıp Analiz çalıştırın."}.into());
             }
             guard.revision += 1;
         }

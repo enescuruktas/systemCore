@@ -102,10 +102,10 @@ export function KeyConfigSection({
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Interactive 87-Key Remapping & Layers</h2>
+          <h2 className="card-title">Etkileşimli 87 Tuş Yeniden Atama ve Katmanlar</h2>
           <p className="card-desc">
-            Select a key and layer to configure bindings. Physical Fn key protection is enforced in
-            Rust validation.
+            Atamaları yapılandırmak için bir tuş ve katman seçin. Fiziksel Fn tuşu koruması
+            Rust doğrulamasıyla uygulanır.
           </p>
         </div>
         <div className="row-actions">
@@ -114,14 +114,14 @@ export function KeyConfigSection({
             className={`btn ${layer === "base" ? "btn-primary" : ""}`}
             onClick={() => setLayer("base")}
           >
-            Base Layer
+            Temel Katman
           </button>
           <button
             type="button"
             className={`btn ${layer === "fn" ? "btn-primary" : ""}`}
             onClick={() => setLayer("fn")}
           >
-            Fn Layer
+            Fn Katmanı
           </button>
           {cap && <CapabilityBadge state={cap.state} />}
         </div>
@@ -136,34 +136,34 @@ export function KeyConfigSection({
 
       <div className="form-grid" style={{ marginTop: 16 }}>
         <div className="field">
-          <label>Selected Key</label>
+          <label>Seçili Tuş</label>
           <div className="input">
             {selectedKey
               ? `${selectedKey.label} (${selectedKey.id})${
-                  selectedKey.is_function_key ? " [Protected Fn]" : ""
+                  selectedKey.is_function_key ? " [Korumalı Fn]" : ""
                 }`
-              : "None"}
+              : "Yok"}
           </div>
         </div>
 
         <div className="field">
-          <label htmlFor="bind-kind">Action Type</label>
+          <label htmlFor="bind-kind">Eylem Türü</label>
           <select
             id="bind-kind"
             className="select"
             value={actionKind}
             onChange={(e) => setActionKind(e.target.value as KeyAction["kind"])}
           >
-            <option value="standard">Standard Keycode</option>
-            <option value="consumer">Media Play/Pause (0x00CD)</option>
-            <option value="macro_ref">Assign Macro</option>
-            <option value="disabled">Disable Key</option>
+            <option value="standard">Standart Tuş Kodu</option>
+            <option value="consumer">Medya Oynat/Duraklat (0x00CD)</option>
+            <option value="macro_ref">Makro Ata</option>
+            <option value="disabled">Tuşu Devre Dışı Bırak</option>
           </select>
         </div>
 
         {actionKind === "standard" && (
           <div className="field">
-            <label htmlFor="bind-usage">Target HID Keycode</label>
+            <label htmlFor="bind-usage">Hedef HID Tuş Kodu</label>
             <select
               id="bind-usage"
               className="select"
@@ -181,7 +181,7 @@ export function KeyConfigSection({
 
         {actionKind === "macro_ref" && (
           <div className="field">
-            <label htmlFor="bind-macro">Macro</label>
+            <label htmlFor="bind-macro">Makro</label>
             <select
               id="bind-macro"
               className="select"
@@ -189,7 +189,7 @@ export function KeyConfigSection({
               onChange={(e) => setMacroId(e.target.value)}
             >
               {snapshot.active_profile.macros.length === 0 ? (
-                <option value="">No macros created yet</option>
+                <option value="">Henüz makro oluşturulmadı</option>
               ) : (
                 snapshot.active_profile.macros.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -209,7 +209,7 @@ export function KeyConfigSection({
           disabled={!selectedKey || selectedKey.is_function_key}
           onClick={saveBindingDraft}
         >
-          Stage Key Binding in Draft
+          Tuş Atamasını Taslağa Ekle
         </button>
 
         {selectedKey && (
@@ -218,7 +218,7 @@ export function KeyConfigSection({
             className="btn"
             onClick={() => clearBinding(selectedKey.id)}
           >
-            Reset Selected Key
+            Seçili Tuşu Sıfırla
           </button>
         )}
 
@@ -228,7 +228,7 @@ export function KeyConfigSection({
             checked={confirmFlash}
             onChange={(e) => setConfirmFlash(e.target.checked)}
           />
-          Confirm persistent flash write
+          Kalıcı flash yazmayı onayla
         </label>
 
         <button
@@ -242,7 +242,7 @@ export function KeyConfigSection({
             )
           }
         >
-          {dryRun ? "Dry-Run Keymap Plan" : "Write Keymap to Flash"}
+          {dryRun ? "Deneme: Tuş Haritası Planı" : "Tuş Haritasını Flash'a Yaz"}
         </button>
       </div>
     </div>

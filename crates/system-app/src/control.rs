@@ -1063,13 +1063,16 @@ impl SystemCoreApp {
                         control_id,
                         divert,
                         remap_control_id,
+                        action,
                     } => {
                         let mut st = hidpp_state.cloned().ok_or_else(|| {
                             AppError::DeviceNotFound("Run HID++ inspection first".into())
                         })?;
                         let mut verified_mapping = None;
                         if *divert {
-                            self.shortcut.start(client, hid, st.clone(), *control_id)?;
+                            self.shortcut.programs.ensure_loaded(self.store());
+                            self.shortcut
+                                .start(client, hid, st.clone(), *control_id, action)?;
                             st.active_shortcut = Some(*control_id);
                         } else {
                             verified_mapping = client.set_shortcut_diversion(
@@ -1357,6 +1360,7 @@ fn classify_request(
                     control_id,
                     divert: true,
                     remap_control_id,
+                    ..
                 } if !st.k380s
                     || remap_control_id.is_some()
                     || !st
@@ -1405,7 +1409,12 @@ fn classify_request(
                 real_os_endpoint: None,
                 op_class,
                 effect_scope,
-                summary: format!("Logitech HID++ 2.0 action: {request:?}"),
+                summary: match request {
+                    HardwareActionRequest::HidppSetShortcutDiversion { control_id, .. } => {
+                        format!("HID++ special key {control_id}")
+                    }
+                    _ => format!("Logitech HID++ 2.0 action: {request:?}"),
+                },
                 evidence_level,
             })
         }

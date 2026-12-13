@@ -108,7 +108,7 @@ export function AudioControlPanel({
           <h2>Ses ve Mikrofon Denetimi (Windows Core Audio)</h2>
           {readOnlyMode && (
             <span className="badge badge-warn">
-              Değişiklik için üst çubuktan &quot;Unlock Writes&quot; açın
+              Değişiklik için üst çubuktan &quot;Yazmaların Kilidini Aç&quot; düğmesini kullanın
             </span>
           )}
         </div>

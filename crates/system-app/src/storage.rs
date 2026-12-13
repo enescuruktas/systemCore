@@ -131,6 +131,16 @@ impl LocalAppStore {
         Ok(())
     }
 
+    /// User-approved application paths for shortcut launch actions (append-only list).
+    pub fn load_programs(&self) -> Vec<String> {
+        read_bounded_string(&self.root.join("programs.json"), MAX_RECORD_BYTES)
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default()
+    }
+    pub fn save_programs(&self, programs: &[String]) -> AppResult<()> {
+        write_atomic_json(&self.root.join("programs.json"), &programs)
+    }
     pub fn load_preferences(&self) -> AppResult<UserPreferences> {
         let path = self.root.join("preferences.json");
         if !path.exists() {

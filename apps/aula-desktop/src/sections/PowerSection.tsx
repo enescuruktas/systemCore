@@ -58,9 +58,9 @@ export function PowerSection({
         <div className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">Battery & Charging Telemetry</h2>
+              <h2 className="card-title">Pil ve Şarj Telemetrisi</h2>
               <p className="card-desc">
-                Strictly evidence-based: never fabricated or estimated in wired mode.
+                Tamamen kanıta dayalıdır: kablolu modda asla uydurulmaz veya tahmin edilmez.
               </p>
             </div>
             {batteryCap && <CapabilityBadge state={batteryCap.state} />}
@@ -68,12 +68,12 @@ export function PowerSection({
 
           <div className="grid-2">
             <div className="stat-tile">
-              <span className="stat-label">Battery Percentage</span>
+              <span className="stat-label">Pil Yüzdesi</span>
               <div className="row-actions">
                 <span className="stat-value">
                   {snapshot.overview.battery_percent.value !== null
                     ? `${snapshot.overview.battery_percent.value}%`
-                    : "Unavailable"}
+                    : "Kullanılamıyor"}
                 </span>
                 <ProvenanceBadge
                   provenance={snapshot.overview.battery_percent.provenance}
@@ -85,14 +85,14 @@ export function PowerSection({
             </div>
 
             <div className="stat-tile">
-              <span className="stat-label">Charging Status</span>
+              <span className="stat-label">Şarj Durumu</span>
               <div className="row-actions">
                 <span className="stat-value">
                   {snapshot.overview.battery_charging.value !== null
                     ? snapshot.overview.battery_charging.value
-                      ? "Charging"
-                      : "Discharging"
-                    : "Unavailable"}
+                      ? "Şarj oluyor"
+                      : "Şarj olmuyor"
+                    : "Kullanılamıyor"}
                 </span>
                 <ProvenanceBadge
                   provenance={snapshot.overview.battery_charging.provenance}
@@ -108,22 +108,21 @@ export function PowerSection({
         <div className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">USB Descriptor Polling Interval</h2>
+              <h2 className="card-title">USB Tanımlayıcı Yoklama Aralığı</h2>
               <p className="card-desc">
-                Derived from USB endpoint descriptor bInterval (not independently measured effective
-                scan/report rate).
+                USB uç nokta tanımlayıcısındaki bInterval değerinden türetilir (bağımsız ölçülmüş gerçek tarama/rapor hızı değildir).
               </p>
             </div>
             {pollingReadCap && <CapabilityBadge state={pollingReadCap.state} />}
           </div>
 
           <div className="stat-tile" style={{ marginBottom: 12 }}>
-            <span className="stat-label">Nominal USB Descriptor Rate (bInterval)</span>
+            <span className="stat-label">Nominal USB Tanımlayıcı Hızı (bInterval)</span>
             <div className="row-actions">
               <span className="stat-value">
                 {snapshot.overview.polling_rate_hz.value !== null
                   ? `${snapshot.overview.polling_rate_hz.value} Hz`
-                  : "Unavailable"}
+                  : "Kullanılamıyor"}
               </span>
               <ProvenanceBadge
                 provenance={snapshot.overview.polling_rate_hz.provenance}
@@ -136,7 +135,7 @@ export function PowerSection({
 
           <div className="stat-tile">
             <div className="row-actions">
-              <strong>Polling Rate Write Control</strong>
+              <strong>Yoklama Hızı Yazma Denetimi</strong>
               {pollingWriteCap && <CapabilityBadge state={pollingWriteCap.state} />}
             </div>
             <span className="card-desc">{pollingWriteCap?.notes ?? ""}</span>
@@ -147,9 +146,9 @@ export function PowerSection({
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Debounce, Sleep Timer & Power Management</h2>
+            <h2 className="card-title">Debounce, Uyku Zamanlayıcısı ve Güç Yönetimi</h2>
             <p className="card-desc">
-              Debounce stage (1–5) and sleep timer (0–20 min presets) are read from the keyboard and written with backup + readback. The F87 Pro has no separate LED idle timer register.
+              Debounce kademesi (1–5) ve uyku zamanlayıcısı (0–20 dk hazır ayarlar) klavyeden okunur; yedekleme ve geri okuma ile yazılır. F87 Pro'da ayrı bir LED boşta kalma zamanlayıcı kaydı yoktur.
             </p>
           </div>
           <div className="row-actions">
@@ -161,7 +160,7 @@ export function PowerSection({
         <div className="form-grid">
           <div className="field">
             <label htmlFor="pwr-debounce">
-              Switch Debounce Stage ({power.debounce_ms}/5)
+              Tuş Debounce Kademesi ({power.debounce_ms}/5)
             </label>
             <input
               id="pwr-debounce"
@@ -174,7 +173,7 @@ export function PowerSection({
           </div>
 
           <div className="field">
-            <label htmlFor="pwr-sleep">Sleep Timer</label>
+            <label htmlFor="pwr-sleep">Uyku Zamanlayıcısı</label>
             <select
               id="pwr-sleep"
               className="select"
@@ -185,7 +184,7 @@ export function PowerSection({
             >
               {[0, 1, 2, 3, 4, 5, 10, 15, 20].map((min) => (
                 <option key={min} value={min}>
-                  {min === 0 ? "Disabled (0 min)" : `${min} min`}
+                  {min === 0 ? "Kapalı (0 dk)" : `${min} dk`}
                 </option>
               ))}
             </select>
@@ -201,7 +200,7 @@ export function PowerSection({
               checked={confirmFlash}
               onChange={(e) => setConfirmFlash(e.target.checked)}
             />
-            Confirm persistent register write
+            Kalıcı kayıt yazmayı onaylıyorum
           </label>
           <button
             type="button"
@@ -214,7 +213,7 @@ export function PowerSection({
               )
             }
           >
-            {dryRun ? "Dry-Run Debounce" : "Apply Debounce"}
+            {dryRun ? "Dry-Run Debounce" : "Debounce Uygula"}
           </button>
           <button
             type="button"
@@ -227,7 +226,7 @@ export function PowerSection({
               )
             }
           >
-            {dryRun ? "Dry-Run Sleep Timer" : "Apply Sleep Timer"}
+            {dryRun ? "Dry-Run Uyku Zamanlayıcısı" : "Uyku Zamanlayıcısını Uygula"}
           </button>
 
         </div>

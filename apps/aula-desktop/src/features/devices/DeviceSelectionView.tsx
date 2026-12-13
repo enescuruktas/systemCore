@@ -15,24 +15,24 @@ interface Props {
 type CategoryFilter = DeviceCategory | "all";
 
 const CATEGORY_TABS: Array<{ id: CategoryFilter; label: string }> = [
-  { id: "keyboard", label: "Keyboards" },
-  { id: "mouse", label: "Mice" },
-  { id: "headset", label: "Headsets" },
-  { id: "all", label: "All Peripherals" },
+  { id: "keyboard", label: "Klavyeler" },
+  { id: "mouse", label: "Fareler" },
+  { id: "headset", label: "Kulaklıklar" },
+  { id: "all", label: "Tüm Çevre Birimleri" },
 ];
 
 function transportLabel(t: PublicDeviceSummary["transport"]): string {
   switch (t) {
     case "usb":
-      return "USB Wired";
+      return "USB Kablolu";
     case "receiver":
-      return "2.4 GHz Receiver";
+      return "2.4 GHz Alıcı";
     case "bluetooth_classic":
-      return "Bluetooth Classic";
+      return "Klasik Bluetooth";
     case "bluetooth_le":
       return "Bluetooth LE";
     default:
-      return "Unknown";
+      return "Bilinmiyor";
   }
 }
 
@@ -62,11 +62,11 @@ export function DeviceSelectionView({
   const radio = snapshot.bluetooth_radio_state;
   const radioWarning =
     radio === "off" || radio === "disabled"
-      ? "Bluetooth radio is turned off in Windows. Enable Bluetooth in Windows Settings and refresh discovery."
+      ? "Windows'ta Bluetooth radyosu kapalı. Windows Ayarları'ndan Bluetooth'u etkinleştirip taramayı yenileyin."
       : radio === "missing"
-      ? "No Bluetooth adapter detected on this PC. USB keyboards remain discoverable."
+      ? "Bu bilgisayarda Bluetooth adaptörü algılanmadı. USB klavyeler bulunmaya devam eder."
       : radio === "access_denied"
-      ? "Windows denied access to Bluetooth radio status. Check Privacy > Bluetooth permissions."
+      ? "Windows, Bluetooth radyo durumuna erişimi reddetti. Gizlilik > Bluetooth izinlerini kontrol edin."
       : null;
 
   return (
@@ -74,13 +74,13 @@ export function DeviceSelectionView({
       {radioWarning && (
         <div className="banner banner-warn">
           <span>
-            <strong>Bluetooth Status ({radio}):</strong> {radioWarning}{" "}
+            <strong>Bluetooth Durumu ({radio}):</strong> {radioWarning}{" "}
             <a
               href={snapshot.bluetooth_settings_uri}
               className="link-inline"
-              title="Open Windows Bluetooth Settings"
+              title="Windows Bluetooth Ayarları'nı Aç"
             >
-              Open Windows Bluetooth Settings
+              Windows Bluetooth Ayarları'nı Aç
             </a>
           </span>
         </div>
@@ -89,7 +89,7 @@ export function DeviceSelectionView({
       {snapshot.discovery_errors.length > 0 && (
         <div className="banner banner-warn">
           <span>
-            <strong>Partial Discovery Notice:</strong>{" "}
+            <strong>Kısmi Tarama Bildirimi:</strong>{" "}
             {snapshot.discovery_errors
               .map((e) => `${e.subsystem}: ${e.message}`)
               .join(" | ")}
@@ -105,7 +105,7 @@ export function DeviceSelectionView({
           </span>
           {snapshot.analysis_progress.cancellable && (
             <button type="button" className="btn btn-sm" onClick={onCancel}>
-              Cancel
+              İptal
             </button>
           )}
         </div>
@@ -114,10 +114,10 @@ export function DeviceSelectionView({
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Select a Keyboard or Peripheral</h2>
+            <h2 className="card-title">Klavye veya Çevre Birimi Seçin</h2>
             <p className="card-desc">
-              Showing user-selectable peripherals only. Internal Windows hubs, system audio, and
-              Bluetooth service nodes are hidden by default.
+              Yalnızca kullanıcının seçebileceği çevre birimleri gösteriliyor. Dahili Windows hub'ları, sistem sesi ve
+              Bluetooth servis düğümleri varsayılan olarak gizlenir.
             </p>
           </div>
           <div className="row-actions">
@@ -127,7 +127,7 @@ export function DeviceSelectionView({
               disabled={busy}
               onClick={() => onDiscover(true)}
             >
-              {busy ? "Scanning..." : "Scan Bluetooth & USB"}
+              {busy ? "Taranıyor..." : "Bluetooth ve USB Tara"}
             </button>
             <button
               type="button"
@@ -135,7 +135,7 @@ export function DeviceSelectionView({
               disabled={busy}
               onClick={() => onDiscover(false)}
             >
-              Paired Only
+              Yalnızca Eşleşmişler
             </button>
           </div>
         </div>
@@ -163,9 +163,9 @@ export function DeviceSelectionView({
         {filteredPeripherals.length === 0 ? (
           <div className="empty-state" style={{ marginTop: 14 }}>
             <p>
-              No matching peripherals found in this category. Wake your Bluetooth keyboard, ensure
-              it is paired in Windows Settings (<code>ms-settings:bluetooth</code>), or switch to{" "}
-              <strong>All Peripherals</strong> and click <strong>Scan Bluetooth & USB</strong>.
+              Bu kategoride eşleşen çevre birimi bulunamadı. Bluetooth klavyenizi uyandırın, Windows Ayarları'nda
+              eşleşmiş olduğundan emin olun (<code>ms-settings:bluetooth</code>) veya{" "}
+              <strong>Tüm Çevre Birimleri</strong> sekmesine geçip <strong>Bluetooth ve USB Tara</strong> düğmesine tıklayın.
             </p>
           </div>
         ) : (
@@ -186,13 +186,13 @@ export function DeviceSelectionView({
                         </span>
                         <span className="chip">{dev.pairing_state}</span>
                         {dev.connected === true && (
-                          <span className="chip chip-ok">Connected</span>
+                          <span className="chip chip-ok">Bağlı</span>
                         )}
                         {dev.connected === false && (
-                          <span className="chip chip-muted">Offline / Sleeping</span>
+                          <span className="chip chip-muted">Çevrimdışı / Uyku Modunda</span>
                         )}
                         {dev.is_keyboard_candidate && (
-                          <span className="chip chip-accent">Keyboard</span>
+                          <span className="chip chip-accent">Klavye</span>
                         )}
                       </div>
                     </div>
@@ -203,46 +203,46 @@ export function DeviceSelectionView({
                         disabled={busy}
                         onClick={() => onSelectAndAnalyze(dev.runtime_id, false)}
                       >
-                        {isSelected ? "Re-Analyze" : "Select & Analyze"}
+                        {isSelected ? "Yeniden Analiz Et" : "Seç ve Analiz Et"}
                       </button>
                     </div>
                   </div>
 
                   <div className="device-meta">
-                    <span>VID:PID: {dev.vid_pid ?? "N/A"}</span>
+                    <span>VID:PID: {dev.vid_pid ?? "Yok"}</span>
                     <span>
                       {dev.manufacturer
-                        ? `Manufacturer: ${dev.manufacturer}`
+                        ? `Üretici: ${dev.manufacturer}`
                         : dev.driver_provider
-                        ? `Driver: ${dev.driver_provider}`
-                        : "Manufacturer: Unknown"}
+                        ? `Sürücü: ${dev.driver_provider}`
+                        : "Üretici: Bilinmiyor"}
                     </span>
-                    <span>Interfaces: {dev.interfaces.join(", ") || "None"}</span>
+                    <span>Arayüzler: {dev.interfaces.join(", ") || "Yok"}</span>
                     {dev.battery_percent.value !== null ? (
                       <span className="row-actions">
-                        Battery: {dev.battery_percent.value}%{" "}
+                        Pil: {dev.battery_percent.value}%{" "}
                         <ProvenanceBadge provenance={dev.battery_percent.provenance} />
                       </span>
                     ) : (
-                      <span>Battery: Not exposed passively</span>
+                      <span>Pil: Pasif olarak okunamıyor</span>
                     )}
                   </div>
 
                   {dev.duplicate_model_group_size > 1 && (
                     <p className="warn-note">
-                      Multiple identical devices detected ({dev.duplicate_model_group_size}).
-                      If unsure which physical unit this is, temporarily power off the other
-                      keyboard before unlocking advanced controls.
+                      Birden fazla aynı cihaz algılandı ({dev.duplicate_model_group_size}).
+                      Hangi fiziksel cihaz olduğundan emin değilseniz, gelişmiş kontrollerin kilidini açmadan önce
+                      diğer klavyeyi geçici olarak kapatın.
                     </p>
                   )}
 
                   {dev.pairing_state === "unpaired" && (
                     <p className="warn-note">
-                      Unpaired in Windows. Pair in{" "}
+                      Windows'ta eşleştirilmemiş. Şurada eşleştirin:{" "}
                       <a href={snapshot.bluetooth_settings_uri} className="link-inline">
-                        Windows Bluetooth Settings
+                        Windows Bluetooth Ayarları
                       </a>{" "}
-                      and re-scan.
+                      ve yeniden tarayın.
                     </p>
                   )}
                 </div>
@@ -256,10 +256,10 @@ export function DeviceSelectionView({
         <div className="card">
           <div className="card-header">
             <div>
-              <h3 className="card-title">Remembered Devices</h3>
+              <h3 className="card-title">Hatırlanan Cihazlar</h3>
               <p className="card-desc">
-                Saved locally in <code>%LOCALAPPDATA%/SystemCore</code>. Write permissions are
-                never persisted across launches.
+                <code>%LOCALAPPDATA%/SystemCore</code> altında yerel olarak saklanır. Yazma izinleri
+                başlatmalar arasında asla kalıcı hale getirilmez.
               </p>
             </div>
           </div>
@@ -283,16 +283,16 @@ export function DeviceSelectionView({
                       disabled={busy || !snapshot.selected_device_id}
                       onClick={onReconnect}
                     >
-                      Reconnect
+                      Yeniden Bağlan
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm"
                       disabled={busy}
                       onClick={() => onForget(b.binding_id)}
-                      title="Removes local SystemCore binding only; keeps Windows Bluetooth pairing"
+                      title="Yalnızca yerel SystemCore bağlantısını kaldırır; Windows Bluetooth eşleşmesi korunur"
                     >
-                      Forget
+                      Unut
                     </button>
                   </div>
                 </div>
@@ -306,10 +306,10 @@ export function DeviceSelectionView({
         <div className="card">
           <div className="card-header">
             <div>
-              <h3 className="card-title">Advanced / Internal Windows Devices</h3>
+              <h3 className="card-title">Gelişmiş / Dahili Windows Cihazları</h3>
               <p className="card-desc">
-                Internal audio endpoints, USB hubs, and Bluetooth service nodes hidden from the
-                main peripheral list.
+                Dahili ses uçları, USB hub'ları ve Bluetooth servis düğümleri ana çevre birimi
+                listesinden gizlenir.
               </p>
             </div>
             <button
@@ -318,8 +318,8 @@ export function DeviceSelectionView({
               onClick={() => setShowInternal((v) => !v)}
             >
               {showInternal
-                ? `Hide Internal Devices (${internalDevices.length})`
-                : `Show Advanced / Internal Windows Devices (${internalDevices.length})`}
+                ? `Dahili Cihazları Gizle (${internalDevices.length})`
+                : `Gelişmiş / Dahili Windows Cihazlarını Göster (${internalDevices.length})`}
             </button>
           </div>
 
@@ -332,8 +332,8 @@ export function DeviceSelectionView({
                     <span className="chip">{dev.device_role}</span>{" "}
                     <span className="chip">{transportLabel(dev.transport)}</span>
                     <div className="card-desc">
-                      VID:PID {dev.vid_pid ?? "N/A"} · Interfaces:{" "}
-                      {dev.interfaces.join(", ") || "None"}
+                      VID:PID {dev.vid_pid ?? "Yok"} · Arayüzler:{" "}
+                      {dev.interfaces.join(", ") || "Yok"}
                     </div>
                   </div>
                   <button
@@ -342,7 +342,7 @@ export function DeviceSelectionView({
                     disabled={busy}
                     onClick={() => onSelectAndAnalyze(dev.runtime_id, false)}
                   >
-                    Inspect
+                    İncele
                   </button>
                 </div>
               ))}
