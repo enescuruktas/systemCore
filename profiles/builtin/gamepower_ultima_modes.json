@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "gamepower.ultima.receiver",
+  "version": "1.0.0",
+  "display_name": "Gamepower ULTIMA Wireless (2.4 GHz Receiver)",
+  "category": "headset",
+  "adapter_id": "readonly.metadata",
+  "transport": "receiver",
+  "required_interfaces": ["hid"],
+  "match_rules": {
+    "vid": 1536,
+    "pid": 876,
+    "required_hid_usage_page": 65282,
+    "required_hid_usage": null,
+    "required_hid_feature_len": null,
+    "required_gatt_services": [],
+    "optional_gatt_services": [],
+    "name_hints": ["ULTIMA_2.4G"],
+    "require_keyboard_category": false
+  },
+  "exclusions": [],
+  "layout_ref": null,
+  "standard_reads": ["hid_metadata"],
+  "limits": {
+    "allow_vendor_writes": false,
+    "max_payload_bytes": 0
+  },
+  "evidence_refs": [
+    "research/devices/gamepower-ultima/README.md"
+  ],
+  "ui_hints": {
+    "summary": "Read-only 2.4 GHz receiver profile; battery and vendor controls remain Unknown/Unavailable per closed investigation.",
+    "badge_label": "2.4G Read-Only"
+  }
+}

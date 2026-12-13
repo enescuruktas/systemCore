@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "standard.ble.keyboard.bas",
+  "version": "1.0.0",
+  "display_name": "Standard Bluetooth LE Keyboard (HOGP / BAS)",
+  "category": "keyboard",
+  "adapter_id": "standard.ble_keyboard",
+  "transport": "bluetooth_le",
+  "required_interfaces": ["gatt"],
+  "match_rules": {
+    "vid": null,
+    "pid": null,
+    "required_hid_usage_page": null,
+    "required_hid_usage": null,
+    "required_hid_feature_len": null,
+    "required_gatt_services": ["00001812-0000-1000-8000-00805f9b34fb"],
+    "optional_gatt_services": [
+      "0000180f-0000-1000-8000-00805f9b34fb",
+      "0000180a-0000-1000-8000-00805f9b34fb"
+    ],
+    "name_hints": ["Keyboard", "KBD"],
+    "require_keyboard_category": true
+  },
+  "exclusions": [],
+  "layout_ref": null,
+  "standard_reads": ["ble_battery_bas", "ble_device_info_dis"],
+  "limits": {
+    "allow_vendor_writes": false,
+    "max_payload_bytes": 0
+  },
+  "evidence_refs": [
+    "https://www.bluetooth.com/specifications/specs/battery-service-1-1/"
+  ],
+  "ui_hints": {
+    "summary": "Standard read-only BLE HID keyboard profile supporting Battery Service (0x180F) and Device Information Service (0x180A) when exposed.",
+    "badge_label": "BLE Standard"
+  }
+}

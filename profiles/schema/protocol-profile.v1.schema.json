@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://systemcore.dev/schemas/protocol-profile.v1.schema.json",
+  "title": "SystemCore ProtocolProfile v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "profile_id",
+    "version",
+    "display_name",
+    "category",
+    "adapter_id",
+    "transport",
+    "required_interfaces",
+    "match_rules",
+    "exclusions",
+    "standard_reads",
+    "limits",
+    "evidence_refs",
+    "ui_hints"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "profile_id": { "type": "string", "pattern": "^[a-z0-9._-]{3,64}$" },
+    "version": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "display_name": { "type": "string", "minLength": 1, "maxLength": 96 },
+    "category": { "type": "string", "enum": ["keyboard", "mouse", "headset", "other"] },
+    "adapter_id": { "type": "string", "pattern": "^[a-z0-9._-]{3,64}$" },
+    "transport": {
+      "type": "string",
+      "enum": ["usb", "receiver", "bluetooth_classic", "bluetooth_le"]
+    },
+    "required_interfaces": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["hid", "gatt", "audio", "usb_raw"] },
+      "maxItems": 8
+    },
+    "match_rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vid": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 },
+        "pid": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 },
+        "required_hid_usage_page": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 },
+        "required_hid_usage": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 },
+        "required_hid_feature_len": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 },
+        "required_gatt_services": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 64 },
+          "maxItems": 16
+        },
+        "optional_gatt_services": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 64 },
+          "maxItems": 16
+        },
+        "name_hints": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 64 },
+          "maxItems": 16
+        },
+        "require_keyboard_category": { "type": "boolean" }
+      }
+    },
+    "exclusions": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reason"],
+        "properties": {
+          "vid": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 },
+          "pid": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 },
+          "transport": {
+            "type": ["string", "null"],
+            "enum": ["usb", "receiver", "bluetooth_classic", "bluetooth_le", "unknown", null]
+          },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 160 }
+        }
+      }
+    },
+    "layout_ref": { "type": ["string", "null"], "maxLength": 64 },
+    "standard_reads": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "type": "string", "enum": ["ble_battery_bas", "ble_device_info_dis", "hid_metadata", "pnp_battery"] }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allow_vendor_writes", "max_payload_bytes"],
+      "properties": {
+        "allow_vendor_writes": { "type": "boolean" },
+        "max_payload_bytes": { "type": "integer", "minimum": 0, "maximum": 4096 }
+      }
+    },
+    "evidence_refs": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "type": "string", "maxLength": 160 }
+    },
+    "ui_hints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary"],
+      "properties": {
+        "summary": { "type": "string", "maxLength": 240 },
+        "badge_label": { "type": ["string", "null"], "maxLength": 48 }
+      }
+    }
+  }
+}

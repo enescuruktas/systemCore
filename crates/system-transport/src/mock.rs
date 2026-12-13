@@ -81,6 +81,10 @@ impl MockHidTransport {
     pub fn push_feature_write_result(&mut self, result: Result<()>) {
         self.feature_write_results.push_back(result);
     }
+
+    pub fn total_writes(&self) -> usize {
+        self.written_reports.len() + self.written_feature_reports.len()
+    }
 }
 
 impl HidTransport for MockHidTransport {

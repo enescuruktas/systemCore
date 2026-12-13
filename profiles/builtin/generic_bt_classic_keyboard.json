@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "standard.bt_classic.keyboard",
+  "version": "1.0.0",
+  "display_name": "Standard Bluetooth Classic Keyboard",
+  "category": "keyboard",
+  "adapter_id": "standard.bt_classic_keyboard",
+  "transport": "bluetooth_classic",
+  "required_interfaces": ["hid"],
+  "match_rules": {
+    "vid": null,
+    "pid": null,
+    "required_hid_usage_page": null,
+    "required_hid_usage": null,
+    "required_hid_feature_len": null,
+    "required_gatt_services": [],
+    "optional_gatt_services": [],
+    "name_hints": ["Keyboard", "KBD"],
+    "require_keyboard_category": true
+  },
+  "exclusions": [],
+  "layout_ref": null,
+  "standard_reads": ["pnp_battery", "hid_metadata"],
+  "limits": {
+    "allow_vendor_writes": false,
+    "max_payload_bytes": 0
+  },
+  "evidence_refs": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/general-bluetooth-support-in-windows/"
+  ],
+  "ui_hints": {
+    "summary": "Standard read-only Bluetooth Classic keyboard profile exposing Windows PnP battery telemetry when available.",
+    "badge_label": "BT Classic Standard"
+  }
+}

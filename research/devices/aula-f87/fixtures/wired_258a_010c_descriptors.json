@@ -11,7 +11,7 @@
     "product": "Gaming Keyboard",
     "serial_number": null,
     "container_id": "{00000000-0000-4000-8000-00000000F870}",
-    "usb_hub": "USB\\VID_174C&PID_2074\\SYNTHETIC_HUB_1",
+    "usb_hub": "USB\\VID_0000&PID_0000\\SYNTHETIC_HUB_0",
     "port_number": 2,
     "device_address": 8,
     "max_power_ma": 500

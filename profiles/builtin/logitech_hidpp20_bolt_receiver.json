@@ -1,0 +1,30 @@
+{
+  "schema_version": "2.0.0",
+  "profile_id": "logitech.bolt.receiver_hidpp20",
+  "version": "1.0.0",
+  "display_name": "Logitech Logi Bolt 2.4 GHz Receiver (HID++ 2.0)",
+  "category": "keyboard",
+  "adapter_id": "logitech.hidpp20",
+  "transport": "receiver",
+  "required_interfaces": ["hid"],
+  "match_rules": {
+    "vid": 1133,
+    "pid": 50504,
+    "required_hid_usage_page": 65280,
+    "receiver_slot_required": true,
+    "name_hints": ["Logi Bolt"]
+  },
+  "exclusions": [],
+  "standard_reads": ["hid_metadata"],
+  "limits": {
+    "allow_vendor_writes": true,
+    "max_payload_bytes": 20
+  },
+  "evidence_refs": [
+    "Logitech/cpg-docs HID++ 2.0 receiver slot routing (0x01..=0x06, VID 046D, PID C548)"
+  ],
+  "ui_hints": {
+    "summary": "Logi Bolt receiver slot-isolated HID++ 2.0 routing (never broadcasts writes).",
+    "badge_label": "HID++ 2.0 Bolt"
+  }
+}

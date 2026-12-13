@@ -37,11 +37,11 @@
 |---|---|---|
 | Product String | `ULTIMA_2.4G` | Live USB String Descriptor (`iProduct`) & Win32 HID |
 | Manufacturer String | `THI Headphone` | Live USB String Descriptor (`iManufacturer`) & Win32 HID |
-| Serial Number String | `<SYNTHETIC_SERIAL_0001>` | Live USB String Descriptor (`iSerialNumber`) |
+| Serial Number String | `<SYNTHETIC_SERIAL_0001>` *(redacted)* | Live USB String Descriptor (`iSerialNumber`) |
 | USB VID / PID / Rev | `0x0600` / `0x036C` / `bcdDevice 0x0100` (`bcdUSB 0x0110`) | `IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX` & USBPcap |
-| Host Controller / Hub | `AMD USB 3.20 eXtensible Host Controller` → `USB\ROOT_HUB30\SYNTHETIC_HUB_0` (`\\.\USBPcap4`) | `system-core usb list` |
+| Host Controller / Hub | `AMD USB 3.20 eXtensible Host Controller` → `USB\ROOT_HUB30\SYNTHETIC_HUB_0` | `system-core usb list` |
 | Port / Address / Speed | Port `8`, Device Address `2` → `12` (after replug), Full Speed (`12 Mbps`), `MaxPower = 100 mA`, `EP0 MaxPacket = 64B` | Hub IOCTL & `captures/ultima-session.pcap` |
-| DriverKey / Container | `{36fc9e60-c465-11cf-8056-444553540000}\0009` / `{00000000-0000-4000-8000-000000000001}` | `IOCTL_USB_GET_NODE_CONNECTION_DRIVERKEY_NAME` / SetupAPI |
+| DriverKey / Container | `{36fc9e60-c465-11cf-8056-444553540000}\0000` / `{00000000-0000-4000-8000-000000000001}` *(synthetic)* | `IOCTL_USB_GET_NODE_CONNECTION_DRIVERKEY_NAME` / SetupAPI |
 | Audio Driver (`MI_00`) | `FH842` (`FH842.sys`, `oem27.inf`, C-Media `11.1.1.0`, `04/17/2026`) | `FH842.Inf` & SetupAPI |
 
 ### 1.2 Live USB Configuration Descriptor Tree (`wTotalLength = 279 bytes`, 5 Interfaces)

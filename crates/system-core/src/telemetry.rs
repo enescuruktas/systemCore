@@ -56,6 +56,15 @@ impl<T> TelemetryValue<T> {
         }
     }
 
+    pub fn cached(value: T, note: impl Into<String>) -> Self {
+        Self {
+            value: Some(value),
+            provenance: DataProvenance::Cached,
+            observed_at_utc: Some(current_utc_rfc3339()),
+            note: Some(note.into()),
+        }
+    }
+
     pub fn unverified(value: T, note: impl Into<String>) -> Self {
         Self {
             value: Some(value),

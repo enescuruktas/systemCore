@@ -85,7 +85,10 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "system-app",
+ "system-core",
  "system-device-aula",
+ "system-devices",
  "tauri",
  "tauri-build",
  "tracing",
@@ -2706,6 +2709,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "system-app"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "system-core",
+ "system-device-aula",
+ "system-devices",
+ "system-discovery",
+ "system-protocol",
+ "system-transport",
+ "thiserror 2.0.21",
+ "time",
+ "tracing",
+]
+
+[[package]]
 name = "system-core"
 version = "0.1.0"
 dependencies = [
@@ -2759,7 +2779,10 @@ dependencies = [
 name = "system-devices"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "system-core",
+ "system-protocol",
 ]
 
 [[package]]
@@ -2781,6 +2804,7 @@ dependencies = [
  "system-core",
  "tracing",
  "windows",
+ "windows-collections",
 ]
 
 [[package]]
@@ -2796,6 +2820,7 @@ name = "system-transport"
 version = "0.1.0"
 dependencies = [
  "hidapi",
+ "serde",
  "system-core",
  "system-platform-windows",
  "tracing",

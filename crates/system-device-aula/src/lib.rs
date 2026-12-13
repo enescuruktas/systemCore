@@ -45,6 +45,7 @@ pub use protocol::{
 pub use reactive::{render_music_reactive_entries, render_telemetry_reactive_entries};
 pub use session::{
     AulaService, DiscoveryBackend, LocatedAulaDevice, TransportFactory, UsbDeviceMetadata,
-    WindowsDiscoveryBackend, WindowsTransportFactory, locate_aula_channels,
+    WindowsDiscoveryBackend, WindowsTransportFactory, WiredTargetScope, locate_aula_channels,
+    locate_aula_channels_scoped,
 };
 pub use storage::{MAX_IMPORT_BYTES, PROFILE_SCHEMA_VERSION, ProfileStore};

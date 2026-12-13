@@ -1,11 +1,22 @@
 # Cargo / Rust build artifacts
 /target/
-target/
+**/target/
 **/*.rs.bk
 
 # Frontend / Desktop build & dependency artifacts
 node_modules/
+**/node_modules/
+dist/
+**/dist/
 apps/*/dist/
+apps/*/src-tauri/gen/
+
+# Local environment & private workspace files
+.env
+.env.local
+.env.*.local
+.local/
+IMPLEMENTATION_STATE.md
 
 # Diagnostic exports, raw captures, and binary/firmware artifacts
 /*.json
@@ -19,6 +30,10 @@ apps/*/dist/
 *.hex
 *.ufw
 *.log
+*.exe
+*.msi
+*.pdb
+*.dll
 
 # IDE and OS artifacts
 .vscode/

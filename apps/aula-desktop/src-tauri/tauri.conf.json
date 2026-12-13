@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "SystemCore AULA F87 Control",
+  "productName": "SystemCore",
   "version": "0.1.0",
   "identifier": "dev.systemcore.aula-desktop",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "SystemCore — AULA F87 / F87 Pro Control",
+        "title": "SystemCore",
         "width": 1280,
         "height": 840,
         "minWidth": 980,
@@ -32,6 +32,14 @@
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
   }
 }

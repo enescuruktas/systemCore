@@ -41,6 +41,81 @@ pub enum Commands {
         #[command(subcommand)]
         action: ResearchAction,
     },
+    /// End-user product commands powered by the shared `system-app` layer (Bluetooth/USB discovery, analysis, sanitized diagnostics).
+    App {
+        #[command(subcommand)]
+        action: AppAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AppAction {
+    /// Passively discover devices with opaque runtime IDs and Bluetooth radio state.
+    Discover(AppDiscoverArgs),
+    /// Select and analyze a device by opaque runtime ID (read-only standard inspection & matching).
+    Analyze(AppAnalyzeArgs),
+    /// Export sanitized, privacy-safe diagnostics JSON for a selected device.
+    Diagnostics(AppDiagnosticsArgs),
+    /// List validated local device profiles stored in %LOCALAPPDATA%/SystemCore.
+    Profiles,
+    /// Plan a typed hardware action (`--id <runtime_id> --action-json '<json>'`) with zero I/O.
+    Plan(AppActionExecArgs),
+    /// Execute (or dry-run) a typed hardware action through the unified policy gate.
+    Exec(AppActionExecArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct AppActionExecArgs {
+    /// Opaque runtime ID from `system-core app discover`.
+    #[arg(long)]
+    pub id: String,
+    /// JSON-serialized `HardwareActionRequest` payload.
+    #[arg(long)]
+    pub action_json: String,
+    /// Perform a zero-I/O dry run.
+    #[arg(long)]
+    pub dry_run: bool,
+    /// Unlock control session for temporary/confirmed writes (never auto-confirms persistent writes).
+    #[arg(long)]
+    pub unlock_session: bool,
+    /// Explicitly confirm a persistent write using the staged plan token.
+    #[arg(long)]
+    pub confirm_persistent: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct AppDiscoverArgs {
+    #[arg(long)]
+    pub json: bool,
+    #[arg(long)]
+    pub paired_only: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct AppAnalyzeArgs {
+    /// Opaque runtime ID from `system-core app discover` (optional if --vid/--pid is supplied).
+    #[arg(long)]
+    pub id: Option<String>,
+    /// Match discovered device by hex VID (e.g., 258A).
+    #[arg(long, value_parser = parse_hex_id)]
+    pub vid: Option<u16>,
+    /// Match discovered device by hex PID (e.g., 010C).
+    #[arg(long, value_parser = parse_hex_id)]
+    pub pid: Option<u16>,
+    /// Allow uncached BLE GATT discovery if cached discovery is incomplete.
+    #[arg(long)]
+    pub uncached: bool,
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct AppDiagnosticsArgs {
+    /// Opaque runtime ID from `system-core app discover`.
+    #[arg(long)]
+    pub id: String,
+    #[arg(long)]
+    pub output: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]

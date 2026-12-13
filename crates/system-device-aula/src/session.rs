@@ -222,20 +222,86 @@ pub struct LocatedAulaDevice {
     pub bluetooth_battery_percent: Option<TelemetryValue<u8>>,
 }
 
+/// Narrow physical target filter passed by `system-app` so `AulaService` binds strictly
+/// to the user-selected wired physical keyboard and never collides with paired Bluetooth
+/// or 2.4 GHz entries of the same keyboard model.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WiredTargetScope {
+    pub container_id: Option<String>,
+    pub device_paths: Vec<String>,
+}
+
+fn normalize_guid_str(raw: &str) -> String {
+    raw.trim().trim_matches(['{', '}']).to_ascii_lowercase()
+}
+
 /// Correlates discovered PnP/USB/HID/Bluetooth entries into a single candidate AULA device.
 pub fn locate_aula_channels(devices: &[DeviceIdentity]) -> AulaResult<Option<LocatedAulaDevice>> {
-    let candidates: Vec<&DeviceIdentity> = devices
-        .iter()
-        .filter(|d| {
-            let is_wired = d.vid == Some(AULA_WIRED_VID) && d.pid == Some(AULA_WIRED_PID);
-            let is_rf = d.vid == Some(AULA_RF_VID) && d.pid == Some(AULA_RF_PID);
-            let is_bt = d.bus_type == BusType::Bluetooth && {
-                let name = d.display_name().to_ascii_uppercase();
-                name.contains("AULA F87") || name.contains("AULA-F87")
-            };
-            is_wired || is_rf || is_bt
-        })
-        .collect();
+    locate_aula_channels_scoped(devices, None)
+}
+
+/// Correlates discovered entries into a single candidate AULA device, optionally scoped to
+/// an exact user-selected wired `container_id` / `device_paths` so coexisting Bluetooth or
+/// 2.4 GHz entries never cause a false `AmbiguousDevice` error.
+pub fn locate_aula_channels_scoped(
+    devices: &[DeviceIdentity],
+    scope: Option<&WiredTargetScope>,
+) -> AulaResult<Option<LocatedAulaDevice>> {
+    let candidates: Vec<&DeviceIdentity> = if let Some(s) = scope {
+        let norm_scope_cid = s.container_id.as_deref().map(normalize_guid_str);
+        let lower_paths: Vec<String> = s
+            .device_paths
+            .iter()
+            .map(|p| p.to_ascii_lowercase())
+            .collect();
+        devices
+            .iter()
+            .filter(|d| {
+                if d.vid != Some(AULA_WIRED_VID) || d.pid != Some(AULA_WIRED_PID) {
+                    return false;
+                }
+                let cid_match = norm_scope_cid.as_deref().is_some_and(|sc| {
+                    d.container_id
+                        .as_deref()
+                        .is_some_and(|dc| normalize_guid_str(dc) == sc)
+                });
+                let path_match = !lower_paths.is_empty()
+                    && d.device_path
+                        .as_deref()
+                        .is_some_and(|dp| lower_paths.contains(&dp.to_ascii_lowercase()));
+                if norm_scope_cid.is_some() || !lower_paths.is_empty() {
+                    cid_match || path_match
+                } else {
+                    true
+                }
+            })
+            .collect()
+    } else {
+        let all: Vec<&DeviceIdentity> = devices
+            .iter()
+            .filter(|d| {
+                let is_wired = d.vid == Some(AULA_WIRED_VID) && d.pid == Some(AULA_WIRED_PID);
+                let is_rf = d.vid == Some(AULA_RF_VID) && d.pid == Some(AULA_RF_PID);
+                let is_bt = d.bus_type == BusType::Bluetooth && {
+                    let name = d.display_name().to_ascii_uppercase();
+                    name.contains("AULA F87") || name.contains("AULA-F87")
+                };
+                is_wired || is_rf || is_bt
+            })
+            .collect();
+        // If a USB wired AULA keyboard is present alongside a paired Bluetooth/RF entry of the
+        // same keyboard, prioritize the USB wired transport rather than falsely failing as ambiguous.
+        let wired_only: Vec<&DeviceIdentity> = all
+            .iter()
+            .copied()
+            .filter(|d| d.vid == Some(AULA_WIRED_VID) && d.pid == Some(AULA_WIRED_PID))
+            .collect();
+        if !wired_only.is_empty() {
+            wired_only
+        } else {
+            all
+        }
+    };
 
     if candidates.is_empty() {
         return Ok(None);
@@ -433,7 +499,9 @@ pub struct AulaService {
     transport_factory: Arc<dyn TransportFactory>,
     store: ProfileStore,
     io_delays_enabled: bool,
-    auto_verify: bool,
+    auto_verify: Arc<AtomicBool>,
+    target_scope: Mutex<Option<WiredTargetScope>>,
+    cancel_flag: Arc<AtomicBool>,
     reactive_mode_code: Arc<AtomicU8>,
     reactive_worker: Mutex<Option<ReactiveWorker>>,
     /// Serializes discovery passes so a stale discovery result can never overwrite a newer one.
@@ -484,12 +552,15 @@ impl AulaService {
             .and_then(|mut v| v.drain(..).next())
             .unwrap_or_else(ProfileStore::default_template_profile);
 
+        let cancel_flag = Arc::new(AtomicBool::new(false));
         Self {
             discovery,
             transport_factory,
             store,
             io_delays_enabled: true,
-            auto_verify: false,
+            auto_verify: Arc::new(AtomicBool::new(false)),
+            target_scope: Mutex::new(None),
+            cancel_flag: Arc::clone(&cancel_flag),
             reactive_mode_code: Arc::new(AtomicU8::new(0)),
             reactive_worker: Mutex::new(None),
             refresh_gate: Mutex::new(()),
@@ -505,7 +576,7 @@ impl AulaService {
                 active_profile,
                 last_verified_backup_id: None,
                 audit_log: VecDeque::with_capacity(MAX_AUDIT_ENTRIES),
-                cancel_flag: Arc::new(AtomicBool::new(false)),
+                cancel_flag,
                 revision: 0,
                 initialized: false,
                 session: None,
@@ -517,9 +588,23 @@ impl AulaService {
 
     /// Enables automatic read-only `0x82` identity verification and live state hydration whenever
     /// a keyboard connects. Never writes to hardware.
-    pub fn with_auto_verify(mut self, enabled: bool) -> Self {
-        self.auto_verify = enabled;
+    pub fn with_auto_verify(self, enabled: bool) -> Self {
+        self.auto_verify.store(enabled, Ordering::Release);
         self
+    }
+
+    /// Updates automatic `0x82` verification at runtime (used by `system-app` to keep passive
+    /// discovery strictly zero-transfer until a target is explicitly selected).
+    pub fn set_auto_verify_enabled(&self, enabled: bool) {
+        self.auto_verify.store(enabled, Ordering::Release);
+    }
+
+    /// Binds `AulaService` to a specific user-selected physical wired keyboard (`container_id` /
+    /// `device_paths`) so coexisting Bluetooth/2.4 GHz entries never cause `AmbiguousDevice`.
+    pub fn set_target_scope(&self, scope: Option<WiredTargetScope>) {
+        if let Ok(mut guard) = self.target_scope.lock() {
+            *guard = scope;
+        }
     }
 
     fn current_reactive_mode(&self) -> ReactiveStreamMode {
@@ -595,11 +680,10 @@ impl AulaService {
         Ok(build_snapshot(&guard, self.current_reactive_mode()))
     }
 
-    /// Cancels any in-flight cooperative operation and stops reactive streaming.
+    /// Cancels any in-flight cooperative operation and stops reactive streaming without
+    /// blocking on the session state mutex.
     pub fn cancel_active(&self) -> AulaResult<()> {
-        if let Ok(guard) = self.state.lock() {
-            guard.cancel_flag.store(true, Ordering::Relaxed);
-        }
+        self.cancel_flag.store(true, Ordering::SeqCst);
         self.stop_reactive_worker();
         Ok(())
     }
@@ -620,6 +704,7 @@ impl AulaService {
     fn invalidate_session(&self, guard: &mut SessionState, reason: &str) {
         self.stop_reactive_worker();
         let had_session = guard.session.take().is_some();
+        guard.read_only_mode = true;
         guard.located = None;
         guard.last_identity_fingerprint = None;
         guard.last_bcd_device = None;
@@ -673,7 +758,8 @@ impl AulaService {
                 return Err(err);
             }
         };
-        let located_res = locate_aula_channels(&devices);
+        let scope = self.target_scope.lock().ok().and_then(|g| g.clone());
+        let located_res = locate_aula_channels_scoped(&devices, scope.as_ref());
 
         let mut guard = self
             .state
@@ -739,6 +825,7 @@ impl AulaService {
                 if !same_device && guard.located.is_some() {
                     // Device replaced or re-enumerated: nothing verified for the old device may carry over.
                     self.stop_reactive_worker();
+                    guard.read_only_mode = true;
                     guard.last_verified_backup_id = None;
                 }
                 let identity_status = if guard.verification_policy
@@ -881,7 +968,7 @@ impl AulaService {
     /// F87 Pro, the live configuration blocks. Never writes, never saves flash, never bypasses
     /// capability gates (capabilities are re-resolved from the real fingerprint).
     fn maybe_auto_verify(&self, guard: &mut SessionState, force: bool) {
-        if !self.auto_verify
+        if !self.auto_verify.load(Ordering::Acquire)
             || guard.verification_policy != VerificationPolicy::StrictHardwareVerified
             || matches!(
                 guard.identity_status,
@@ -1069,13 +1156,26 @@ impl AulaService {
         }
 
         if matches!(req.command, AulaCommand::RefreshDevice) {
+            if req.dry_run {
+                let guard = self.state.lock().map_err(|_| {
+                    AulaError::TransportBusy("Session state mutex poisoned".to_string())
+                })?;
+                return Ok(CommandOutcome {
+                    executed: false,
+                    dry_run: true,
+                    state_origin: guard.active_profile.state_origin,
+                    message: "Dry-run validated RefreshDevice; zero hardware discovery or HID transfers executed".to_string(),
+                    planned_transfers: Vec::new(),
+                    flash_write_skipped_unchanged: false,
+                });
+            }
             let _ = self.refresh()?;
             let guard = self.state.lock().map_err(|_| {
                 AulaError::TransportBusy("Session state mutex poisoned".to_string())
             })?;
             return Ok(CommandOutcome {
                 executed: true,
-                dry_run: req.dry_run,
+                dry_run: false,
                 state_origin: guard.active_profile.state_origin,
                 message: "Hardware discovery refreshed (read-only)".to_string(),
                 planned_transfers: Vec::new(),
@@ -1290,6 +1390,22 @@ impl AulaService {
         ))
     }
 
+    /// Sends a persistent SetFeature write once without blind retries so uncertain
+    /// hardware mutations are never repeated before re-reading device state.
+    fn send_feature_write_once(
+        &self,
+        transport: &mut dyn HidTransport,
+        frame: &[u8],
+        cancel: &AtomicBool,
+    ) -> AulaResult<()> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AulaError::Cancelled(
+                "Operation cancelled before persistent SetFeature write".to_string(),
+            ));
+        }
+        transport.set_feature_report(frame).map_err(map_core_err)
+    }
+
     fn read_f87pro_block(
         &self,
         transport: &mut dyn HidTransport,
@@ -1468,7 +1584,7 @@ impl AulaService {
         let frame = build_feature_frame(AllowedOpcode::SetLedConfig, 0, 1, 0, next)?;
         self.sleep_if_enabled(60, cancel)?;
         self.sleep_if_enabled(20, cancel)?;
-        self.send_feature_with_retry(transport, &frame, cancel)?;
+        self.send_feature_write_once(transport, &frame, cancel)?;
         self.sleep_if_enabled(60, cancel)?;
         let readback = self.read_verified_led(transport, cancel)?;
         if &readback != next {
@@ -1488,7 +1604,7 @@ impl AulaService {
         let frame = build_feature_frame(AllowedOpcode::SetRgbPalette, 0, 1, 0, next)?;
         self.sleep_if_enabled(130, cancel)?;
         self.sleep_if_enabled(20, cancel)?;
-        self.send_feature_with_retry(transport, &frame, cancel)?;
+        self.send_feature_write_once(transport, &frame, cancel)?;
         self.sleep_if_enabled(60, cancel)?;
         let readback = self.read_verified_rgb(transport, cancel)?;
         if &readback != next {
@@ -1509,7 +1625,7 @@ impl AulaService {
         let frame = build_feature_frame(AllowedOpcode::SetMatrix, layer, 1, 0, next)?;
         self.sleep_if_enabled(60, cancel)?;
         self.sleep_if_enabled(20, cancel)?;
-        self.send_feature_with_retry(transport, &frame, cancel)?;
+        self.send_feature_write_once(transport, &frame, cancel)?;
         self.sleep_if_enabled(60, cancel)?;
         let readback = self.read_verified_matrix(transport, layer, cancel)?;
         if &readback != next {
@@ -1535,7 +1651,7 @@ impl AulaService {
                 Some(&next[start..start + 512]),
             )?;
             self.sleep_if_enabled(20, cancel)?;
-            self.send_feature_with_retry(transport, &frame, cancel)?;
+            self.send_feature_write_once(transport, &frame, cancel)?;
         }
         self.sleep_if_enabled(60, cancel)?;
         let readback = self.read_macros_table(transport, cancel)?;
@@ -1580,7 +1696,7 @@ impl AulaService {
         let frame = build_feature_frame(AllowedOpcode::SetPerKey, 0, 1, 0, next)?;
         self.sleep_if_enabled(60, cancel)?;
         self.sleep_if_enabled(20, cancel)?;
-        self.send_feature_with_retry(transport, &frame, cancel)?;
+        self.send_feature_write_once(transport, &frame, cancel)?;
         self.sleep_if_enabled(130, cancel)?;
         let readback =
             self.read_f87pro_block(transport, AllowedOpcode::GetPerKey, 0, next.len(), cancel)?;
@@ -2081,6 +2197,62 @@ impl AulaService {
             }
             AulaCommand::RestoreVerifiedBackup { backup_id } => {
                 let backup = self.store.load_verified_backup(backup_id)?;
+                // Pre-validate every page in the backup before issuing any hardware writes.
+                for page in &backup.raw_pages_hex {
+                    if let Some(hex_body) = page.strip_prefix("led:") {
+                        let bytes = parse_hex_bytes(hex_body).map_err(|e| {
+                            AulaError::StorageError(format!("Corrupt led backup hex: {e}"))
+                        })?;
+                        if !led_signature_ok(&bytes) {
+                            return Err(AulaError::BackupRequired(
+                                "Backup LED block lacks 5A A5 signature".to_string(),
+                            ));
+                        }
+                    } else if let Some(hex_body) = page.strip_prefix("perkey:") {
+                        let bytes = parse_hex_bytes(hex_body).map_err(|e| {
+                            AulaError::StorageError(format!("Corrupt per-key backup hex: {e}"))
+                        })?;
+                        if !(bytes.len() == PER_KEY_BLOCK_LEN || bytes.len() == PER_KEY_COMPACT_LEN)
+                        {
+                            return Err(AulaError::BackupRequired(format!(
+                                "Backup per-key block must be 384B or 378B, got {}B",
+                                bytes.len()
+                            )));
+                        }
+                    } else if let Some(hex_body) = page.strip_prefix("rgb:") {
+                        let bytes = parse_hex_bytes(hex_body).map_err(|e| {
+                            AulaError::StorageError(format!("Corrupt rgb backup hex: {e}"))
+                        })?;
+                        if !rgb_signature_ok(&bytes) {
+                            return Err(AulaError::BackupRequired(
+                                "Backup RGB palette lacks 5A A5 signature".to_string(),
+                            ));
+                        }
+                    } else if let Some((layer, hex_body)) = page
+                        .strip_prefix("layer0:")
+                        .map(|h| (0u8, h))
+                        .or_else(|| page.strip_prefix("layer1:").map(|h| (1u8, h)))
+                    {
+                        let bytes = parse_hex_bytes(hex_body).map_err(|e| {
+                            AulaError::StorageError(format!("Corrupt matrix backup hex: {e}"))
+                        })?;
+                        if !matrix_signature_ok(&bytes) {
+                            return Err(AulaError::BackupRequired(format!(
+                                "Backup layer {layer} lacks 00 00 5A A5 signature"
+                            )));
+                        }
+                    } else if let Some(hex_body) = page.strip_prefix("macros:") {
+                        let bytes = parse_hex_bytes(hex_body).map_err(|e| {
+                            AulaError::StorageError(format!("Corrupt macro backup hex: {e}"))
+                        })?;
+                        let table: [u8; MACRO_TABLE_LEN] = bytes.try_into().map_err(|_| {
+                            AulaError::BackupRequired(
+                                "Backup macro table must be 4096 bytes".into(),
+                            )
+                        })?;
+                        let _ = parse_macro_table(&table)?;
+                    }
+                }
                 self.require_f87pro_identity(&mut *transport, cancel)?;
 
                 let mut restored_led: Option<[u8; LED_BLOCK_LEN]> = None;
@@ -2312,11 +2484,14 @@ impl AulaService {
     }
 
     /// Updates local active profile draft in memory (never touches hardware).
-    pub fn set_active_profile(&self, profile: AulaProfile) -> AulaResult<AulaStateSnapshot> {
+    /// Always normalizes `state_origin` to `CachedLocal` so untrusted IPC callers
+    /// cannot claim `VerifiedHardware` provenance.
+    pub fn set_active_profile(&self, mut profile: AulaProfile) -> AulaResult<AulaStateSnapshot> {
         let mut guard = self
             .state
             .lock()
             .map_err(|_| AulaError::TransportBusy("Session state mutex poisoned".to_string()))?;
+        profile.state_origin = StateOrigin::CachedLocal;
         guard.active_profile = profile;
         guard.revision += 1;
         Ok(build_snapshot(&guard, self.current_reactive_mode()))

@@ -7,15 +7,17 @@ use system_core::{
 use tracing::debug;
 use windows::Win32::Devices::Properties::DEVPKEY_Device_ContainerId;
 use windows::Win32::Foundation::PROPERTYKEY;
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK,
     DEVICE_STATE, DEVICE_STATE_ACTIVE, DEVICE_STATE_DISABLED, DEVICE_STATE_NOTPRESENT,
-    DEVICE_STATE_UNPLUGGED, DEVICE_STATEMASK_ALL, EDataFlow, IAudioCaptureClient, IAudioClient,
-    IMMDevice, IMMDeviceEnumerator, IMMEndpoint, MMDeviceEnumerator, WAVEFORMATEX, eAll, eCapture,
-    eConsole, eRender,
+    DEVICE_STATE_UNPLUGGED, DEVICE_STATEMASK_ALL, EDataFlow, ENDPOINT_HARDWARE_SUPPORT_MUTE,
+    ENDPOINT_HARDWARE_SUPPORT_VOLUME, IAudioCaptureClient, IAudioClient, IMMDevice,
+    IMMDeviceEnumerator, IMMEndpoint, MMDeviceEnumerator, WAVEFORMATEX, eAll, eCapture, eConsole,
+    eRender,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, STGM_READ};
-use windows::core::{GUID, Interface};
+use windows::core::{GUID, HSTRING, Interface};
 
 /// `PKEY_Device_FriendlyName`: `{A45C254E-DF1C-4EFD-8020-67D146A850E0}`, pid 14.
 const PKEY_DEVICE_FRIENDLY_NAME: PROPERTYKEY = PROPERTYKEY {
@@ -34,6 +36,147 @@ const PKEY_DEVICE_INSTANCE_ID: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0x78c34fc8_104a_4aca_9ea4_524d52996e57),
     pid: 256,
 };
+
+/// Snapshot of a specific Windows Core Audio (`IAudioEndpointVolume`) render or capture endpoint.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AudioEndpointVolumeState {
+    pub endpoint_id: String,
+    pub data_flow: String,
+    pub label: String,
+    pub volume_scalar: f32,
+    pub muted: bool,
+    pub hardware_volume_supported: bool,
+    pub hardware_mute_supported: bool,
+    pub active: bool,
+}
+
+fn open_endpoint_volume(
+    endpoint_id: &str,
+) -> Result<(IMMDevice, IAudioEndpointVolume, String, String, bool)> {
+    let _com = ComGuard::init_multithreaded()?;
+    // SAFETY: COM is initialized via `_com`; `MMDeviceEnumerator` is a standard Windows CLSID.
+    let enumerator: IMMDeviceEnumerator = unsafe {
+        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+    }
+    .map_err(|e| SystemCoreError::PlatformError {
+        operation: "CoCreateInstance(MMDeviceEnumerator)".to_string(),
+        detail: e.to_string(),
+    })?;
+
+    let h_id = HSTRING::from(endpoint_id);
+    // SAFETY: Valid COM call for the exact selected endpoint ID; never falls back to default device.
+    let device = unsafe { enumerator.GetDevice(&h_id) }.map_err(|e| {
+        SystemCoreError::DeviceNotFound(format!("Selected Windows audio endpoint unavailable: {e}"))
+    })?;
+
+    // SAFETY: Valid COM call.
+    let state_bits = unsafe { device.GetState() }.unwrap_or(DEVICE_STATE(0));
+    let active = state_bits == DEVICE_STATE_ACTIVE;
+    let data_flow = device
+        .cast::<IMMEndpoint>()
+        .ok()
+        .and_then(|ep| {
+            // SAFETY: Valid COM call on cast `IMMEndpoint`.
+            unsafe { ep.GetDataFlow() }.ok()
+        })
+        .map(format_data_flow)
+        .unwrap_or("Unknown")
+        .to_string();
+
+    let mut label = "Audio Endpoint".to_string();
+    // SAFETY: Read-only property store access.
+    if let Ok(store) = unsafe { device.OpenPropertyStore(STGM_READ) }
+        && let Ok(val) = unsafe { store.GetValue(&PKEY_DEVICE_FRIENDLY_NAME) }
+    {
+        let s = val.to_string();
+        if !s.is_empty() {
+            label = s;
+        }
+    }
+
+    // SAFETY: Standard COM activation of `IAudioEndpointVolume` on the selected `IMMDevice`.
+    let vol: IAudioEndpointVolume = unsafe { device.Activate(CLSCTX_ALL, None) }.map_err(|e| {
+        SystemCoreError::PlatformError {
+            operation: "IMMDevice::Activate(IAudioEndpointVolume)".to_string(),
+            detail: e.to_string(),
+        }
+    })?;
+
+    Ok((device, vol, data_flow, label, active))
+}
+
+/// Samples a short peak level (`0.0..=1.0`) from the default Windows render loopback endpoint.
+pub fn sample_default_render_loopback_peak() -> Result<f32> {
+    let mut cap = WasapiLoopbackCapture::open_default_render_loopback()?;
+    let levels = cap.sample_levels()?;
+    Ok(levels.peak)
+}
+
+/// Samples scalar volume, mute state, and hardware support flags from a selected Windows audio endpoint.
+pub fn read_audio_endpoint_volume(endpoint_id: &str) -> Result<AudioEndpointVolumeState> {
+    let _com = ComGuard::init_multithreaded()?;
+    let (_dev, vol, data_flow, label, active) = open_endpoint_volume(endpoint_id)?;
+
+    // SAFETY: `vol` is a valid activated `IAudioEndpointVolume` interface.
+    let volume_scalar = unsafe { vol.GetMasterVolumeLevelScalar() }
+        .map_err(|e| SystemCoreError::PlatformError {
+            operation: "IAudioEndpointVolume::GetMasterVolumeLevelScalar".to_string(),
+            detail: e.to_string(),
+        })?
+        .clamp(0.0, 1.0);
+    // SAFETY: `vol` is valid.
+    let muted = unsafe { vol.GetMute() }
+        .map_err(|e| SystemCoreError::PlatformError {
+            operation: "IAudioEndpointVolume::GetMute".to_string(),
+            detail: e.to_string(),
+        })?
+        .as_bool();
+    // SAFETY: `vol` is valid.
+    let hw_support = unsafe { vol.QueryHardwareSupport() }.unwrap_or(0);
+
+    Ok(AudioEndpointVolumeState {
+        endpoint_id: endpoint_id.to_string(),
+        data_flow,
+        label,
+        volume_scalar,
+        muted,
+        hardware_volume_supported: (hw_support & ENDPOINT_HARDWARE_SUPPORT_VOLUME) != 0,
+        hardware_mute_supported: (hw_support & ENDPOINT_HARDWARE_SUPPORT_MUTE) != 0,
+        active,
+    })
+}
+
+/// Sets scalar volume (`0.0..=1.0`) on the exact selected Windows audio endpoint and reads it back.
+pub fn set_audio_endpoint_volume(
+    endpoint_id: &str,
+    scalar: f32,
+) -> Result<AudioEndpointVolumeState> {
+    let _com = ComGuard::init_multithreaded()?;
+    let (_dev, vol, _, _, _) = open_endpoint_volume(endpoint_id)?;
+    let clamped = scalar.clamp(0.0, 1.0);
+    // SAFETY: `vol` is a valid activated `IAudioEndpointVolume` interface; null event context GUID is documented.
+    unsafe { vol.SetMasterVolumeLevelScalar(clamped, std::ptr::null()) }.map_err(|e| {
+        SystemCoreError::PlatformError {
+            operation: "IAudioEndpointVolume::SetMasterVolumeLevelScalar".to_string(),
+            detail: e.to_string(),
+        }
+    })?;
+    read_audio_endpoint_volume(endpoint_id)
+}
+
+/// Sets mute state on the exact selected Windows audio endpoint and reads it back.
+pub fn set_audio_endpoint_mute(endpoint_id: &str, muted: bool) -> Result<AudioEndpointVolumeState> {
+    let _com = ComGuard::init_multithreaded()?;
+    let (_dev, vol, _, _, _) = open_endpoint_volume(endpoint_id)?;
+    // SAFETY: `vol` is a valid activated `IAudioEndpointVolume` interface; null event context GUID is documented.
+    unsafe { vol.SetMute(muted, std::ptr::null()) }.map_err(|e| {
+        SystemCoreError::PlatformError {
+            operation: "IAudioEndpointVolume::SetMute".to_string(),
+            detail: e.to_string(),
+        }
+    })?;
+    read_audio_endpoint_volume(endpoint_id)
+}
 
 /// Enumerates Windows Core Audio (WASAPI) render and capture endpoints.
 pub fn enumerate_audio_endpoints() -> Result<Vec<DeviceIdentity>> {

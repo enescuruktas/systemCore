@@ -1,0 +1,21 @@
+[package]
+name = "system-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+system-core.workspace = true
+system-device-aula = { path = "../system-device-aula" }
+system-devices.workspace = true
+system-discovery.workspace = true
+system-protocol.workspace = true
+system-transport.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

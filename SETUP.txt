@@ -1,0 +1,103 @@
+================================================================================
+SystemCore — Windows Setup & Developer Onboarding Guide (SETUP.txt)
+================================================================================
+
+1. END-USER VS DEVELOPER REQUIREMENTS
+--------------------------------------------------------------------------------
+A. End-User (Running the Distributed Windows Executable or Installer)
+   - OS: Windows 11 x64 (primary supported target).
+   - Runtime: Microsoft Edge WebView2 Evergreen Runtime (pre-installed on
+     Windows 11; bundled offline in the NSIS installer option).
+   - NOT required for end users: Rust, Node.js, Visual Studio, IDE, Git,
+     AI subscriptions, paid APIs, or any development server.
+
+B. Developer / Device Integrator (Building from Source or Adding a Device)
+   The following minimum versions are derived directly from the repository
+   manifests and lockfiles (`Cargo.toml`, `Cargo.lock`, `apps/aula-desktop/package-lock.json`,
+   `apps/aula-desktop/src-tauri/Cargo.lock`):
+   - OS: Windows 11 x64
+   - Rust & Cargo: >= 1.92.0 stable MSVC (`x86_64-pc-windows-msvc`), plus
+     `rustfmt` and `clippy` components.
+     Official download: https://rustup.rs/
+   - Microsoft Visual Studio C++ Build Tools (2022) with:
+     * Workload: "Desktop development with C++"
+     * Windows 11 SDK (10.0.22621.0 or newer)
+     Official download: https://visualstudio.microsoft.com/visual-cpp-build-tools/
+   - Node.js & npm: Node 24 LTS recommended (minimum >= 22.0.0) + bundled npm.
+     Official download: https://nodejs.org/
+   - WebView2 Evergreen Runtime (already present on Windows 11):
+     Official download: https://developer.microsoft.com/en-us/microsoft-edge/webview2/
+   - Git for Windows:
+     Official download: https://git-scm.com/download/win
+   - Optional research-only tools (NOT required for normal build/use):
+     Wireshark / TShark, USBPcap, Microsoft BTVS.
+
+2. ENVIRONMENT VALIDATION (READ-ONLY)
+--------------------------------------------------------------------------------
+Open PowerShell in the repository root (`SystemCore/`) and run:
+
+  powershell -ExecutionPolicy Bypass -File .\scripts\doctor.ps1
+
+Expected result:
+  All required components show `[HAZIR]`. The script never modifies your system
+  and never installs software automatically.
+
+3. ENVIRONMENT CONFIGURATION
+--------------------------------------------------------------------------------
+Optional local overrides:
+  Copy `.env.example` to `.env.local` (never commit `.env.local`).
+  Runtime user data is stored under `%LOCALAPPDATA%\SystemCore\`.
+
+4. DEPENDENCY & DEVELOPMENT COMMANDS
+--------------------------------------------------------------------------------
+Install frontend dependencies (from `apps/aula-desktop`):
+  cd apps\aula-desktop
+  npm ci
+
+Run desktop app in development mode:
+  cd apps\aula-desktop
+  npm run tauri dev
+
+5. VERIFICATION COMMANDS (ROOT WORKSPACE + TAURI MANIFEST)
+--------------------------------------------------------------------------------
+From repository root (`SystemCore/`):
+  cargo fmt --all -- --check
+  cargo check --workspace --all-targets --locked
+  cargo clippy --workspace --all-targets -- -D warnings
+  cargo test --workspace
+  cargo build --workspace
+
+From `apps/aula-desktop/`:
+  npm run test:gate
+  npm run build
+
+From `apps/aula-desktop/src-tauri/`:
+  cargo check --all-targets --locked
+  cargo clippy --all-targets -- -D warnings
+
+6. EXECUTABLE & INSTALLER GENERATION
+--------------------------------------------------------------------------------
+Primary (Standalone Windows Executable, embedded frontend):
+  cd apps\aula-desktop
+  npm run build:desktop
+  Output: apps\aula-desktop\src-tauri\target\release\aula-desktop-tauri.exe
+
+Secondary (Per-User NSIS Installer with Offline WebView2):
+  cd apps\aula-desktop
+  npm run build:installer
+
+Important: For public distribution, build in a clean neutral directory with
+`RUSTFLAGS="--remap-path-prefix=..."` and scan binaries with `scripts/scan-privacy.ps1`
+(see `docs/release-windows.md`).
+
+7. COMMON ERRORS & TROUBLESHOOTING
+--------------------------------------------------------------------------------
+- `linker 'link.exe' not found`: Install Visual Studio Build Tools C++ workload
+  and run from a Visual Studio Developer PowerShell or `vcvars64.bat`.
+- `Port 1420 is already in use`: Stop any previous Vite/Tauri dev process.
+- Bluetooth device shows `NeedsPairing`: Pair in Windows Bluetooth Settings
+  (`ms-settings:bluetooth`) and click "Scan Bluetooth & USB" again.
+- Unknown device shows locked RGB/Macro controls: Expected safety behavior.
+  Generate sanitized diagnostics (`Sanitized Diagnostics` tab or
+  `system-core app diagnostics --id <id>`) and follow `docs/add-device.md`.
+================================================================================

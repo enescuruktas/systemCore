@@ -238,7 +238,7 @@ mod tests {
             product: Some("JL_HFP Generic Earbuds".into()),
             friendly_name: Some("JL_HFP Generic Earbuds".into()),
             serial_number: None,
-            instance_id: r"BTHENUM\DEV_112233445566".into(),
+            instance_id: r"BTHENUM\DEV_000000000001".into(),
             device_path: None,
             parent_instance_id: None,
             container_id: None,

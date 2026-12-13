@@ -1,7 +1,10 @@
 mod cli;
 
 use clap::Parser;
-use cli::{Cli, Commands, DevicesAction, DiagnosticsAction, HidAction, ResearchAction, UsbAction};
+use cli::{
+    AppAction, AppActionExecArgs, Cli, Commands, DevicesAction, DiagnosticsAction, HidAction,
+    ResearchAction, UsbAction,
+};
 use std::fs;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
@@ -322,9 +325,219 @@ fn run(cli: Cli) -> Result<()> {
                 }
             }
         },
+        Commands::App { action } => {
+            #[cfg(windows)]
+            {
+                let app = system_app::SystemCoreApp::new_windows().map_err(|e| {
+                    SystemCoreError::PlatformError {
+                        operation: "SystemCoreApp::new_windows".to_string(),
+                        detail: e.to_string(),
+                    }
+                })?;
+                match action {
+                    AppAction::Discover(args) => {
+                        let snap = app.discover_devices(Some(!args.paired_only)).map_err(|e| {
+                            SystemCoreError::PlatformError {
+                                operation: "app.discover_devices".to_string(),
+                                detail: e.to_string(),
+                            }
+                        })?;
+                        if args.json {
+                            print_json(&snap)?;
+                        } else {
+                            println!(
+                                "Bluetooth Radio: {:?} | Devices: {}",
+                                snap.bluetooth_radio_state,
+                                snap.discovered_devices.len()
+                            );
+                            for d in &snap.discovered_devices {
+                                println!(
+                                    "  [{}] {} | {} | Paired={:?} | Connected={:?} | Battery={:?}",
+                                    d.runtime_id,
+                                    d.display_label,
+                                    d.transport,
+                                    d.pairing_state,
+                                    d.connected,
+                                    d.battery_percent.value
+                                );
+                            }
+                        }
+                    }
+                    AppAction::Analyze(args) => {
+                        let disc = app.discover_devices(Some(false)).map_err(|e| {
+                            SystemCoreError::PlatformError {
+                                operation: "app.discover_devices".to_string(),
+                                detail: e.to_string(),
+                            }
+                        })?;
+                        let target_id = if let Some(id) = args.id {
+                            id
+                        } else if let (Some(v), Some(p)) = (args.vid, args.pid) {
+                            let vp = format!("{v:04X}:{p:04X}");
+                            disc.discovered_devices
+                                .iter()
+                                .find(|d| d.vid_pid.as_deref() == Some(vp.as_str()))
+                                .map(|d| d.runtime_id.clone())
+                                .ok_or_else(|| {
+                                    SystemCoreError::DeviceNotFound(format!(
+                                        "No discovered device matching {vp}"
+                                    ))
+                                })?
+                        } else {
+                            return Err(SystemCoreError::InvalidArgument(
+                                "Provide either --id <runtime_id> or --vid <hex> --pid <hex>"
+                                    .to_string(),
+                            ));
+                        };
+                        let _ = app
+                            .select_device(&target_id)
+                            .map_err(|e| SystemCoreError::DeviceNotFound(e.to_string()))?;
+                        let snap = app.analyze_selected_device(args.uncached).map_err(|e| {
+                            SystemCoreError::PlatformError {
+                                operation: "app.analyze_selected_device".to_string(),
+                                detail: e.to_string(),
+                            }
+                        })?;
+                        if args.json {
+                            print_json(&snap)?;
+                        } else if let Some(sess) = &snap.active_session {
+                            println!(
+                                "Selected: {} | Transport: {} | State: {:?} | Match: {:?}",
+                                sess.runtime_id,
+                                sess.transport,
+                                sess.connection_state,
+                                sess.analysis.match_result.level
+                            );
+                            for exp in &sess.analysis.explanations {
+                                println!("  - {exp}");
+                            }
+                        }
+                    }
+                    AppAction::Diagnostics(args) => {
+                        let _ = app.discover_devices(Some(true)).map_err(|e| {
+                            SystemCoreError::PlatformError {
+                                operation: "app.discover_devices".to_string(),
+                                detail: e.to_string(),
+                            }
+                        })?;
+                        let _ = app
+                            .select_device(&args.id)
+                            .map_err(|e| SystemCoreError::DeviceNotFound(e.to_string()))?;
+                        let _ = app.analyze_selected_device(false).map_err(|e| {
+                            SystemCoreError::PlatformError {
+                                operation: "app.analyze_selected_device".to_string(),
+                                detail: e.to_string(),
+                            }
+                        })?;
+                        let diag = app.export_sanitized_diagnostics().map_err(|e| {
+                            SystemCoreError::PlatformError {
+                                operation: "app.export_sanitized_diagnostics".to_string(),
+                                detail: e.to_string(),
+                            }
+                        })?;
+                        if let Some(out) = args.output {
+                            let text = serde_json::to_string_pretty(&diag)
+                                .map_err(|e| SystemCoreError::ProtocolError(e.to_string()))?;
+                            fs::write(&out, text)?;
+                            println!("Saved sanitized diagnostics to {}", out.display());
+                        } else {
+                            print_json(&diag)?;
+                        }
+                    }
+                    AppAction::Profiles => {
+                        let profiles = app.list_local_profiles().map_err(|e| {
+                            SystemCoreError::PlatformError {
+                                operation: "app.list_local_profiles".to_string(),
+                                detail: e.to_string(),
+                            }
+                        })?;
+                        print_json(&profiles)?;
+                    }
+                    AppAction::Plan(args) => {
+                        run_cli_app_action(&app, args, true)?;
+                    }
+                    AppAction::Exec(args) => {
+                        run_cli_app_action(&app, args, false)?;
+                    }
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = action;
+                return Err(SystemCoreError::PlatformError {
+                    operation: "app".to_string(),
+                    detail: "Windows runtime required for live hardware app commands".to_string(),
+                });
+            }
+        }
     }
 
     Ok(())
+}
+
+#[cfg(windows)]
+fn run_cli_app_action(
+    app: &system_app::SystemCoreApp,
+    args: AppActionExecArgs,
+    plan_only: bool,
+) -> Result<()> {
+    let req: system_core::HardwareActionRequest = serde_json::from_str(&args.action_json)
+        .map_err(|e| SystemCoreError::InvalidArgument(format!("Invalid --action-json: {e}")))?;
+    let _ = app
+        .discover_devices(Some(false))
+        .map_err(|e| SystemCoreError::PlatformError {
+            operation: "app.discover_devices".to_string(),
+            detail: e.to_string(),
+        })?;
+    let _ = app
+        .select_device(&args.id)
+        .map_err(|e| SystemCoreError::PlatformError {
+            operation: "app.select_device".to_string(),
+            detail: e.to_string(),
+        })?;
+    let analyzed =
+        app.analyze_selected_device(false)
+            .map_err(|e| SystemCoreError::PlatformError {
+                operation: "app.analyze_selected_device".to_string(),
+                detail: e.to_string(),
+            })?;
+    let session_gen = analyzed.session_generation;
+    if args.unlock_session {
+        let _ = app
+            .set_read_only_mode(false, Some(session_gen.0))
+            .map_err(|e| SystemCoreError::PlatformError {
+                operation: "app.set_read_only_mode".to_string(),
+                detail: e.to_string(),
+            })?;
+    }
+    let plan = app.plan_action(&args.id, session_gen, &req).map_err(|e| {
+        SystemCoreError::PlatformError {
+            operation: "app.plan_action".to_string(),
+            detail: e.to_string(),
+        }
+    })?;
+    if plan_only {
+        return print_json(&plan);
+    }
+    let token = if args.confirm_persistent {
+        plan.approval_token.clone()
+    } else {
+        None
+    };
+    let (outcome, _) = app
+        .execute_action(
+            &args.id,
+            session_gen,
+            Some(plan.expected_revision),
+            req,
+            args.dry_run,
+            token,
+        )
+        .map_err(|e| SystemCoreError::PlatformError {
+            operation: "app.execute_action".to_string(),
+            detail: e.to_string(),
+        })?;
+    print_json(&outcome)
 }
 
 fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {

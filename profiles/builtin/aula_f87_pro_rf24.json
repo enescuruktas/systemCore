@@ -1,0 +1,31 @@
+{
+  "schema_version": "2.0.0",
+  "profile_id": "aula.f87pro.rf24_candidate",
+  "version": "1.0.0",
+  "display_name": "AULA F87 Pro (2.4 GHz Receiver — Read-Only Candidate)",
+  "category": "keyboard",
+  "adapter_id": "readonly.metadata",
+  "transport": "receiver",
+  "required_interfaces": ["hid"],
+  "match_rules": {
+    "vid": 13652,
+    "pid": 64009,
+    "required_hid_usage_page": 65282,
+    "name_hints": ["AULA", "F87", "2.4G"]
+  },
+  "exclusions": [],
+  "layout_ref": "tkl_87_ansi",
+  "standard_reads": ["hid_metadata"],
+  "limits": {
+    "allow_vendor_writes": false,
+    "max_payload_bytes": 0
+  },
+  "evidence_refs": [
+    "research/devices/aula-f87/README.md",
+    "Offline 20-byte 0x13 framing parser (crates/system-device-aula/src/protocol/wireless_20.rs)"
+  ],
+  "ui_hints": {
+    "summary": "2.4 GHz receiver mode (3554:FA09) separated from USB Wired 258A:010C. Vendor writes remain locked until live F87 Pro 2.4G capture verification.",
+    "badge_label": "2.4 GHz Candidate"
+  }
+}

@@ -34,12 +34,18 @@ export async function getKeyboardLayout(): Promise<KeyPosition[]> {
   return invoke<KeyPosition[]>("get_keyboard_layout");
 }
 
-export async function executeCommand(request: CommandRequest): Promise<CommandOutcome> {
-  return invoke<CommandOutcome>("execute_command", { request });
+export async function executeCommand(
+  request: CommandRequest,
+  generation?: number
+): Promise<CommandOutcome> {
+  return invoke<CommandOutcome>("execute_command", { request, generation });
 }
 
-export async function setReadOnlyMode(readOnly: boolean): Promise<AulaStateSnapshot> {
-  return invoke<AulaStateSnapshot>("set_read_only_mode", { readOnly });
+export async function setReadOnlyMode(
+  readOnly: boolean,
+  generation?: number
+): Promise<AulaStateSnapshot> {
+  return invoke<AulaStateSnapshot>("set_read_only_mode", { readOnly, generation });
 }
 
 export async function setActiveProfile(profile: AulaProfile): Promise<AulaStateSnapshot> {

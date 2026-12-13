@@ -1,0 +1,29 @@
+{
+  "schema_version": "2.0.0",
+  "profile_id": "logitech.mouse.usb_hidpp20",
+  "version": "1.0.0",
+  "display_name": "Logitech USB Mouse (HID++ 2.0)",
+  "category": "mouse",
+  "adapter_id": "logitech.hidpp20",
+  "transport": "usb",
+  "required_interfaces": ["hid"],
+  "match_rules": {
+    "vid": 1133,
+    "required_hid_usage_page": 65280,
+    "required_hid_output_len": 20,
+    "name_hints": ["Logitech", "G502", "G PRO", "MX"]
+  },
+  "exclusions": [],
+  "standard_reads": ["hid_metadata"],
+  "limits": {
+    "allow_vendor_writes": true,
+    "max_payload_bytes": 20
+  },
+  "evidence_refs": [
+    "Logitech/cpg-docs HID++ 2.0 AdjustableDpi (0x2201) & ReprogControlsV4 (0x1B04)"
+  ],
+  "ui_hints": {
+    "summary": "Logitech HID++ 2.0 USB mouse: dynamic feature inspection and DPI control.",
+    "badge_label": "HID++ 2.0 USB"
+  }
+}

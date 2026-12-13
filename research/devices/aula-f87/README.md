@@ -34,8 +34,8 @@ Observed on Windows 11 x64 without Administrator privileges via `system-core.exe
 | Connection Mode | **USB Wired** (Full Speed, 12 Mbps; USB 1.1/2.0) | `system-core usb list` |
 | USB VID / PID / Rev | `0x258A` / `0x010C` / `bcdDevice = 0x0100` (`bcdUSB = 0x0200`) | `IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX` |
 | Strings | `Manufacturer = "BY Tech"`, `Product = "Gaming Keyboard"`, `Serial = None` | Live USB String Descriptors |
-| Hub / Port / Address | `USB\ROOT_HUB30\SYNTHETIC_HUB_0` Port `10` -> `USB\VID_174C&PID_2074\SYNTHETIC_HUB_1`, Port `2`, `ADDR = 6` (`USBPcap3`) | `system-core usb list` |
-| Composite Container ID | `{00000000-0000-4000-8000-00000000F870}` | SetupAPI `DEVPKEY_Device_ContainerId` |
+| Hub / Port / Address | `USB\ROOT_HUB30\SYNTHETIC_HUB_0` -> `USB\VID_174C&PID_2074\SYNTHETIC_HUB_1` *(synthetic)* | `system-core usb list` |
+| Composite Container ID | `{00000000-0000-4000-8000-00000000F870}` *(synthetic)* | SetupAPI `DEVPKEY_Device_ContainerId` |
 | Power / EP0 | `MaxPower = 500 mA`, `EP0 MaxPacket = 8 B`, `NumCfgs = 1`, `wTotalLength = 59 B` | USB Configuration Descriptor |
 | 2.4 GHz Receiver (`3554:FA09`) | **Not connected** *(Note: `3554:F58A` on Port 4 is `VXE NordicMouse 1K Dongle`, unrelated mouse)* | `system-core usb list` |
 | Bluetooth Mode | **0 Bluetooth nodes present** | `system-core devices list --bus bluetooth` |
@@ -146,7 +146,7 @@ Executed via `system-device-aula` integration tests (`live_f87pro_readonly_block
    - `0x86` Per-Key Block (`384 B`): `tail=[FF 00 00 00 00 00]`.
    - `0x85` Macro Table (`4096 B`, 8 chunks): `parse_result=Ok(0)`.
 2. **Genuine Hardware Backups & Reversible Test Restorations:**
-   - Initial RGB backup: `hw_backup_2026-12-13T11-12-05-2720495Z` (`LIVE_F87PRO_VERIFICATION_OK`).
+   - Initial RGB backup: `hw_backup_synthetic_rgb_baseline` (`LIVE_F87PRO_VERIFICATION_OK`).
    - Remaining-capabilities baseline backup: `hw_backup_live_suite_baseline` (`%APPDATA%\SystemCore\aula\backups\hw_backup_baseline.json`).
    - Extended suite output (`92.50s`): `LIVE_REMAINING_CAPS_SUMMARY: debounce=PASS sleep=PASS keymap_base=PASS keymap_fn=PASS macros=PASS side=PASS perkey=PASS volatile_0x08_non_mutating=PASS`.
    - Every flash write passed byte-for-byte post-write readback and full byte-for-byte restoration of `0x84`, `0x8A`, `0x83(0)`, `0x83(1)`, `0x85`, and `0x86`.
@@ -160,5 +160,5 @@ Executed via `system-device-aula` integration tests (`live_f87pro_readonly_block
 
 - **Root Cause Fixed:** Compiling `apps/aula-desktop/src-tauri` without the `custom-protocol` Cargo feature caused `tauri-build` (`DEP_TAURI_DEV=true`) and `tauri-codegen` to point WebView2 at `devUrl` (`http://localhost:1420`) instead of embedding `../dist`.
 - **Configuration:** Added `custom-protocol = ["tauri/custom-protocol"]` in `apps/aula-desktop/src-tauri/Cargo.toml`, updated `app.security.csp` in `apps/aula-desktop/src-tauri/tauri.conf.json` to include `connect-src 'self' ipc: http://ipc.localhost`, and added `"build:desktop": "tauri build --no-bundle"` in `apps/aula-desktop/package.json` while preserving `npm run tauri dev` HMR.
-- **Verified Standalone Binary:** `apps/aula-desktop/src-tauri/target/release/aula-desktop-tauri.exe` (`11,353,600` bytes, built `2026-12-13 14:42:05` via `npm run build:desktop` with MSVC `vcvars64.bat`, zero antivirus blocks).
+- **Verified Standalone Binary (Historical Dev Build — Not For Public Distribution):** An earlier local `aula-desktop-tauri.exe` was built with MSVC `vcvars64.bat`; per privacy audit, binaries built without source-path remapping and clean release environments must not be distributed publicly.
 - **Verified Runtime Behavior:** Launched updated standalone binary (`PID 20192`, `MainWindowTitle = "SystemCore — AULA F87 / F87 Pro Control"`, `Responding = True`) alongside `76` passing workspace unit/integration tests and zero clippy warnings.

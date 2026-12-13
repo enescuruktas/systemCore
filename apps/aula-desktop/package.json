@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "build:desktop": "tauri build --no-bundle",
+    "build:installer": "tauri build --bundles nsis",
+    "test:gate": "node --test src/utils/capabilityGate.test.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

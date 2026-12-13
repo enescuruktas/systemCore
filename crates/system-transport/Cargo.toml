@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 hidapi.workspace = true
+serde.workspace = true
 system-core.workspace = true
 system-platform-windows.workspace = true
 tracing.workspace = true

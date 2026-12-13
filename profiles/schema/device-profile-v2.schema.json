@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SystemCore Device Protocol Profile V2",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "profile_id",
+    "version",
+    "display_name",
+    "category",
+    "adapter_id",
+    "transport",
+    "required_interfaces",
+    "match_rules",
+    "exclusions",
+    "standard_reads",
+    "limits",
+    "evidence_refs",
+    "ui_hints"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "enum": ["1.0.0", "2.0.0"] },
+    "profile_id": { "type": "string", "minLength": 3, "maxLength": 64 },
+    "version": { "type": "string" },
+    "display_name": { "type": "string", "minLength": 1, "maxLength": 96 },
+    "category": { "type": "string", "enum": ["keyboard", "mouse", "headset", "other"] },
+    "adapter_id": { "type": "string" },
+    "transport": { "type": "string", "enum": ["usb", "receiver", "bluetooth_classic", "bluetooth_le"] },
+    "required_interfaces": { "type": "array", "items": { "type": "string" } },
+    "match_rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vid": { "type": ["integer", "null"] },
+        "pid": { "type": ["integer", "null"] },
+        "required_hid_usage_page": { "type": ["integer", "null"] },
+        "required_hid_usage": { "type": ["integer", "null"] },
+        "required_hid_feature_len": { "type": ["integer", "null"] },
+        "required_hid_input_len": { "type": ["integer", "null"] },
+        "required_hid_output_len": { "type": ["integer", "null"] },
+        "required_hid_report_ids": { "type": "array", "items": { "type": "integer" } },
+        "required_hardware_revision": { "type": ["string", "null"] },
+        "receiver_slot_required": { "type": "boolean" },
+        "required_gatt_services": { "type": "array", "items": { "type": "string" } },
+        "optional_gatt_services": { "type": "array", "items": { "type": "string" } },
+        "name_hints": { "type": "array", "items": { "type": "string" } },
+        "require_keyboard_category": { "type": "boolean" }
+      }
+    },
+    "exclusions": { "type": "array" },
+    "layout_ref": { "type": ["string", "null"] },
+    "standard_reads": { "type": "array" },
+    "limits": {
+      "type": "object",
+      "required": ["allow_vendor_writes", "max_payload_bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "allow_vendor_writes": { "type": "boolean" },
+        "max_payload_bytes": { "type": "integer" }
+      }
+    },
+    "evidence_refs": { "type": "array", "items": { "type": "string" } },
+    "ui_hints": {
+      "type": "object",
+      "required": ["summary"],
+      "additionalProperties": false,
+      "properties": {
+        "summary": { "type": "string" },
+        "badge_label": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

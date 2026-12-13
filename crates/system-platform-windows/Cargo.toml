@@ -8,6 +8,7 @@ license.workspace = true
 system-core.workspace = true
 tracing.workspace = true
 windows.workspace = true
+windows-collections = "0.3"
 
 [lints]
 workspace = true

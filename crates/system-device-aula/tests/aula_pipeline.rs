@@ -1166,7 +1166,7 @@ fn locate_prefers_hid_strings_and_refresh_uses_usb_metadata() {
         product: Some("USB Bileşik Aygıt".into()),
         friendly_name: None,
         serial_number: None,
-        instance_id: r"USB\VID_258A&PID_010C\9&10AA6111&0&2".into(),
+        instance_id: r"USB\VID_258A&PID_010C\SYNTHETIC_INSTANCE_0".into(),
         device_path: None,
         parent_instance_id: None,
         container_id: Some("{00000000-0000-4000-8000-00000000F870}".into()),
@@ -2116,4 +2116,40 @@ fn live_f87pro_service_auto_verify_snapshot() {
         bundle.schema_version,
         bundle.audit_log.len()
     );
+}
+
+#[test]
+fn dry_run_refresh_performs_zero_hid_writes_and_set_active_profile_downgrades_origin() {
+    let temp_root = std::env::temp_dir().join("systemcore_aula_safety_regression");
+    let _ = fs::remove_dir_all(&temp_root);
+
+    let service = AulaService::with_backends(
+        Arc::new(FakeDiscovery {
+            devices: Mutex::new(wired_test_devices()),
+            metadata: UsbDeviceMetadata::default(),
+        }),
+        Arc::new(MockFactory {
+            transports: Mutex::new(HashMap::new()),
+        }),
+        ProfileStore::with_root(&temp_root),
+        VerificationPolicy::StrictHardwareVerified,
+    )
+    .with_io_delays(false)
+    .with_auto_verify(false);
+
+    let dry = service
+        .execute(CommandRequest {
+            command: AulaCommand::RefreshDevice,
+            dry_run: true,
+            confirm_persistent_write: false,
+        })
+        .unwrap();
+    assert!(dry.dry_run);
+    assert!(!dry.executed);
+
+    let mut spoofed = ProfileStore::default_template_profile();
+    spoofed.state_origin = StateOrigin::VerifiedHardware;
+    let snap = service.set_active_profile(spoofed).unwrap();
+    assert_eq!(snap.active_profile.state_origin, StateOrigin::CachedLocal);
+    let _ = fs::remove_dir_all(&temp_root);
 }

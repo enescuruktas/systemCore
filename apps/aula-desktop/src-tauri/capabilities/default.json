@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Minimal default capability for SystemCore AULA F87 desktop window",
+  "description": "Minimal default capability for SystemCore main desktop window",
   "windows": ["main"],
   "permissions": ["core:default"]
 }

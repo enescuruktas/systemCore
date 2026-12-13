@@ -2,6 +2,7 @@
 //! report length/ID validation, and Windows driver padding analysis.
 
 pub mod hid_descriptor;
+pub mod hidpp20;
 pub mod packet;
 pub mod research;
 pub mod usb_descriptor;

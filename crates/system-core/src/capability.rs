@@ -22,12 +22,52 @@ pub enum Capability {
     UsbRawDescriptorRead,
     /// Audio endpoint inspection or volume/routing control.
     AudioEndpointInfo,
+    /// Windows Core Audio output volume control.
+    AudioVolumeControl,
+    /// Windows Core Audio output mute control.
+    AudioMuteControl,
+    /// Windows Core Audio microphone capture volume control.
+    MicVolumeControl,
+    /// Windows Core Audio microphone capture mute control.
+    MicMuteControl,
+    /// Windows HID LampArray dynamic lighting control.
+    LampArrayLighting,
+    /// Fn-key inversion / Fn Lock control (e.g., HID++ 0x40A3).
+    FnLockControl,
+    /// Multi-host Easy-Switch channel switching (e.g., HID++ 0x1814).
+    HostSwitching,
+    /// Shortcut / control customization or software diversion (e.g., HID++ 0x1B04).
+    ShortcutCustomization,
+    /// OS keyboard layout mode switching (e.g., HID++ 0x4531).
+    OsLayoutMode,
+    /// Key disabling / restoration control (e.g., HID++ 0x4521).
+    KeyDisableControl,
+    /// Mouse DPI / sensor sensitivity configuration (e.g., HID++ 0x2201).
+    MouseDpiControl,
     /// Bluetooth telemetry exposed via OS stack.
     BluetoothTelemetry,
     /// Firmware version / device metadata inspection (read-only).
     FirmwareInfo,
     /// LED / RGB lighting control.
     RgbControl,
+    /// Reading standard GATT services and characteristics.
+    GattInspect,
+    /// Key remapping (base or Fn layers).
+    KeyRemap,
+    /// Onboard or local macro management.
+    Macros,
+    /// Device sleep timer configuration.
+    SleepSettings,
+    /// Key debounce configuration.
+    DebounceSettings,
+    /// Side-strip RGB lighting control.
+    SideLighting,
+    /// Per-key RGB matrix control.
+    PerKeyRgb,
+    /// Audio-synchronized reactive lighting.
+    AudioSyncLighting,
+    /// CPU/telemetry reactive lighting.
+    CpuReactiveLighting,
     /// Extensible named capability for specialized hardware features.
     Custom(String),
 }
@@ -43,9 +83,29 @@ impl fmt::Display for Capability {
             Self::HidDescriptorRead => write!(f, "hid_descriptor_read"),
             Self::UsbRawDescriptorRead => write!(f, "usb_raw_descriptor_read"),
             Self::AudioEndpointInfo => write!(f, "audio_endpoint_info"),
+            Self::AudioVolumeControl => write!(f, "audio_volume_control"),
+            Self::AudioMuteControl => write!(f, "audio_mute_control"),
+            Self::MicVolumeControl => write!(f, "mic_volume_control"),
+            Self::MicMuteControl => write!(f, "mic_mute_control"),
+            Self::LampArrayLighting => write!(f, "lamp_array_lighting"),
+            Self::FnLockControl => write!(f, "fn_lock_control"),
+            Self::HostSwitching => write!(f, "host_switching"),
+            Self::ShortcutCustomization => write!(f, "shortcut_customization"),
+            Self::OsLayoutMode => write!(f, "os_layout_mode"),
+            Self::KeyDisableControl => write!(f, "key_disable_control"),
+            Self::MouseDpiControl => write!(f, "mouse_dpi_control"),
             Self::BluetoothTelemetry => write!(f, "bluetooth_telemetry"),
             Self::FirmwareInfo => write!(f, "firmware_info"),
             Self::RgbControl => write!(f, "rgb_control"),
+            Self::GattInspect => write!(f, "gatt_inspect"),
+            Self::KeyRemap => write!(f, "key_remap"),
+            Self::Macros => write!(f, "macros"),
+            Self::SleepSettings => write!(f, "sleep_settings"),
+            Self::DebounceSettings => write!(f, "debounce_settings"),
+            Self::SideLighting => write!(f, "side_lighting"),
+            Self::PerKeyRgb => write!(f, "per_key_rgb"),
+            Self::AudioSyncLighting => write!(f, "audio_sync_lighting"),
+            Self::CpuReactiveLighting => write!(f, "cpu_reactive_lighting"),
             Self::Custom(name) => write!(f, "custom:{name}"),
         }
     }

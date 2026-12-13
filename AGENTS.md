@@ -62,3 +62,11 @@ This file defines mandatory permanent engineering, safety, and architectural rul
   - `cargo build --workspace`
 - Include unit tests for parsers (including malformed/truncated inputs), capability logic, error/timeout handling, mock transport behavior, and CLI argument validation.
 - Never report a command or hardware test as passed unless it was actually executed and verified.
+
+## 8. Dual Rust Workspaces, Application Boundary & Release Hygiene
+
+- **Dual Rust Targets**: `apps/aula-desktop/src-tauri` is excluded from the root Cargo workspace and maintains its own `Cargo.toml` and `Cargo.lock`. Verification gates (`cargo check`, `cargo clippy -- -D warnings`) apply to both the root workspace and `apps/aula-desktop/src-tauri`.
+- **Shared Application Layer**: `system-app` is the single composition root for end-user product flows (Tauri desktop and `system-core app` CLI). Never bypass `CommandPolicyGate` or duplicate capability/authorization logic in UI or IPC layers.
+- **Privacy Scan Before Sharing or Release**: Run `scripts/scan-privacy.ps1` before committing research logs, exporting diagnostics, or distributing binaries. Never embed personal user paths, MAC addresses, serial numbers, or container IDs.
+- **No Automatic Live Hardware Execution**: Ignored live hardware tests (e.g. `#[ignore]` tests in `system-device-aula`) and hardware-mutating commands MUST NEVER be executed automatically without explicit user confirmation.
+- **Evidence Levels**: Strictly separate `Unknown`, `Candidate`, `Matched`, and `Verified`. A catalog match never authorizes hardware writes on its own.

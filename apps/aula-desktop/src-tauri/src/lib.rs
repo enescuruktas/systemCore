@@ -1,162 +1,508 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
-use system_device_aula::{
-    AulaDiagnosticsBundle, AulaError, AulaErrorDto, AulaProfile, AulaService, AulaStateSnapshot,
-    CommandOutcome, CommandRequest, KeyPosition, ProfileStore, tkl_87_ansi_layout,
+use std::time::Duration;
+use system_app::{
+    AppError, AppErrorDto, AppSnapshot, LegacyMigrationStatus, PublicSanitizedDiagnostic,
+    SystemCoreApp,
 };
-use tauri::{Emitter, Manager, RunEvent, State};
+use system_core::{
+    HardwareActionOutcome, HardwareActionPlan, HardwareActionRequest, SessionGeneration,
+    WriteApprovalToken,
+};
+use system_device_aula::{
+    AulaDiagnosticsBundle, AulaErrorDto, AulaProfile, AulaStateSnapshot, CommandOutcome,
+    CommandRequest, KeyPosition, ProfileStore, tkl_87_ansi_layout,
+};
+use system_devices::ProtocolProfile;
+use tauri::{Emitter, Manager, RunEvent, State, Window};
 use tracing::{debug, warn};
 
-/// Background discovery cadence for hotplug / device-replacement detection.
-const WATCH_INTERVAL: Duration = Duration::from_secs(3);
-/// Upper bound the first `get_snapshot` waits for the initial discovery + identity verification.
-const INITIAL_SYNC_TIMEOUT: Duration = Duration::from_secs(15);
+/// Background passive discovery cadence for hotplug / Bluetooth arrival detection.
+const WATCH_INTERVAL: Duration = Duration::from_secs(4);
 
 struct AppState {
-    service: Arc<AulaService>,
+    app: Arc<SystemCoreApp>,
     stop_watcher: Arc<AtomicBool>,
 }
 
-fn map_err(err: AulaError) -> AulaErrorDto {
+fn require_main_window(window: &Window) -> Result<(), AppErrorDto> {
+    if window.label() != "main" {
+        return Err(AppErrorDto {
+            code: "unauthorized_window".to_string(),
+            message: "IPC commands are restricted to the main SystemCore window".to_string(),
+            recoverable: false,
+        });
+    }
+    Ok(())
+}
+
+fn map_app_err(err: AppError) -> AppErrorDto {
     err.to_dto()
 }
 
-/// Runs a blocking hardware/storage job off the UI thread. All HID access is serialized inside
-/// `AulaService`, so concurrent IPC calls can never interleave HID transfers.
-async fn run_blocking<T, F>(state: &State<'_, AppState>, job: F) -> Result<T, AulaErrorDto>
+fn map_to_aula_err(err: AppError) -> AulaErrorDto {
+    let dto = err.to_dto();
+    AulaErrorDto {
+        code: dto.code,
+        message: dto.message,
+        recoverable: dto.recoverable,
+    }
+}
+
+async fn run_app_blocking<T, F>(state: &State<'_, AppState>, job: F) -> Result<T, AppErrorDto>
 where
     T: Send + 'static,
-    F: FnOnce(&AulaService) -> Result<T, AulaError> + Send + 'static,
+    F: FnOnce(&SystemCoreApp) -> Result<T, AppError> + Send + 'static,
 {
-    let service = Arc::clone(&state.service);
-    tauri::async_runtime::spawn_blocking(move || job(&service))
+    let app = Arc::clone(&state.app);
+    tauri::async_runtime::spawn_blocking(move || job(&app))
+        .await
+        .map_err(|err| AppErrorDto {
+            code: "task_join_error".to_string(),
+            message: err.to_string(),
+            recoverable: true,
+        })?
+        .map_err(map_app_err)
+}
+
+async fn run_aula_blocking<T, F>(state: &State<'_, AppState>, job: F) -> Result<T, AulaErrorDto>
+where
+    T: Send + 'static,
+    F: FnOnce(&SystemCoreApp) -> Result<T, AppError> + Send + 'static,
+{
+    let app = Arc::clone(&state.app);
+    tauri::async_runtime::spawn_blocking(move || job(&app))
         .await
         .map_err(|err| AulaErrorDto {
             code: "task_join_error".to_string(),
             message: err.to_string(),
             recoverable: true,
         })?
-        .map_err(map_err)
+        .map_err(map_to_aula_err)
 }
 
-/// Fields that define "the UI must be told"; excludes per-poll timestamps and draft edits so the
-/// watcher never spams identical state nor clobbers in-progress local drafts.
-fn state_signature(snap: &AulaStateSnapshot) -> String {
-    let o = &snap.overview;
+fn app_state_signature(snap: &AppSnapshot) -> String {
     serde_json::json!({
-        "initialized": snap.initialized,
-        "session": snap.session,
-        "connection_state": o.connection_state,
-        "connection_mode": o.connection_mode,
-        "identity": o.identity_status,
-        "vid_pid": o.vid_pid,
-        "product": o.product,
-        "serial": o.serial_number,
-        "container": o.container_id,
-        "firmware_note": o.firmware_version.note,
-        "polling_hz": o.polling_rate_hz.value,
-        "battery": o.battery_percent.value,
-        "channels": o.channels,
-        "capabilities": snap.capabilities,
-        "read_only": snap.read_only_mode,
-        "reactive": snap.reactive_mode,
-        "backup": snap.last_verified_hardware_backup_id,
-        "audit_len": snap.audit_log.len(),
-        "profile_origin": snap.active_profile.state_origin,
-        "profile_updated": snap.active_profile.updated_at_utc,
+        "revision": snap.revision,
+        "generation": snap.session_generation,
+        "radio": snap.bluetooth_radio_state,
+        "devices": snap.discovered_devices.iter().map(|d| (&d.runtime_id,d.connected,d.battery_percent.value)).collect::<Vec<_>>(),
+        "selected": snap.selected_device_id,
+        "conn": snap.active_session.as_ref().map(|s| s.connection_state),
+        "read_only": snap.active_session.as_ref().map(|s| s.read_only_mode),
+        "errors": snap.discovery_errors.len(),
     })
     .to_string()
 }
 
-/// Returns the current snapshot, waiting (bounded) for the very first discovery/verification pass
-/// so the UI never renders a pre-initialization placeholder as if it were device state.
+// ---------------------------------------------------------------------------
+// Universal SystemCore App IPC Commands (thin client of `system-app`)
+// ---------------------------------------------------------------------------
+
 #[tauri::command]
-async fn get_snapshot(state: State<'_, AppState>) -> Result<AulaStateSnapshot, AulaErrorDto> {
-    run_blocking(&state, |service| {
-        let deadline = Instant::now() + INITIAL_SYNC_TIMEOUT;
-        loop {
-            let snap = service.snapshot()?;
-            if snap.initialized || Instant::now() >= deadline {
-                return Ok(snap);
-            }
-            thread::sleep(Duration::from_millis(50));
-        }
+async fn app_get_snapshot(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<AppSnapshot, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, |app| app.snapshot()).await
+}
+
+#[tauri::command]
+async fn app_discover_devices(
+    window: Window,
+    state: State<'_, AppState>,
+    include_unpaired_bt: Option<bool>,
+) -> Result<AppSnapshot, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, move |app| app.discover_devices(include_unpaired_bt)).await
+}
+
+#[tauri::command]
+async fn app_select_device(
+    window: Window,
+    state: State<'_, AppState>,
+    runtime_id: String,
+) -> Result<AppSnapshot, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, move |app| app.select_device(&runtime_id)).await
+}
+
+#[tauri::command]
+async fn app_analyze_selected(
+    window: Window,
+    state: State<'_, AppState>,
+    allow_uncached_gatt: bool,
+) -> Result<AppSnapshot, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, move |app| {
+        app.analyze_selected_device(allow_uncached_gatt)
     })
     .await
 }
 
 #[tauri::command]
-async fn refresh_hardware(state: State<'_, AppState>) -> Result<AulaStateSnapshot, AulaErrorDto> {
-    run_blocking(&state, |service| service.refresh()).await
+async fn app_reconnect_selected(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<AppSnapshot, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, |app| app.reconnect_selected()).await
 }
 
 #[tauri::command]
-fn get_keyboard_layout() -> Vec<KeyPosition> {
-    tkl_87_ansi_layout()
+async fn app_forget_device(
+    window: Window,
+    state: State<'_, AppState>,
+    binding_id: String,
+) -> Result<AppSnapshot, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, move |app| app.forget_device(&binding_id)).await
+}
+
+#[tauri::command]
+async fn app_set_read_only(
+    window: Window,
+    state: State<'_, AppState>,
+    read_only: bool,
+    generation: Option<u64>,
+) -> Result<AppSnapshot, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, move |app| {
+        app.set_read_only_mode(read_only, generation)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn app_cancel_operation(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<(), AppErrorDto> {
+    require_main_window(&window)?;
+    state.app.cancel_active().map_err(map_app_err)
+}
+
+#[tauri::command]
+async fn app_export_sanitized_diagnostics(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<PublicSanitizedDiagnostic, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, |app| app.export_sanitized_diagnostics()).await
+}
+
+#[tauri::command]
+async fn app_list_local_profiles(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Vec<ProtocolProfile>, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, |app| app.list_local_profiles()).await
+}
+
+#[tauri::command]
+async fn app_save_local_profile(
+    window: Window,
+    state: State<'_, AppState>,
+    raw_json: String,
+) -> Result<ProtocolProfile, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, move |app| app.save_local_profile(&raw_json)).await
+}
+
+#[tauri::command]
+async fn app_import_local_profile(
+    window: Window,
+    state: State<'_, AppState>,
+    raw_json: String,
+) -> Result<ProtocolProfile, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, move |app| app.import_local_profile(&raw_json)).await
+}
+
+#[tauri::command]
+async fn app_delete_local_profile(
+    window: Window,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<(), AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, move |app| app.delete_local_profile(&profile_id)).await
+}
+
+#[tauri::command]
+async fn app_get_migration_status(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<LegacyMigrationStatus, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, |app| Ok(app.legacy_migration_status())).await
+}
+
+#[tauri::command]
+async fn app_approve_legacy_migration(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<LegacyMigrationStatus, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, |app| app.approve_legacy_migration()).await
+}
+
+#[tauri::command]
+async fn app_plan_action(
+    window: Window,
+    state: State<'_, AppState>,
+    target_id: String,
+    generation: u64,
+    request: HardwareActionRequest,
+) -> Result<HardwareActionPlan, AppErrorDto> {
+    require_main_window(&window)?;
+    run_app_blocking(&state, move |app| {
+        app.plan_action(&target_id, SessionGeneration(generation), &request)
+    })
+    .await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn app_execute_action(
+    window: Window,
+    state: State<'_, AppState>,
+    target_id: String,
+    generation: u64,
+    expected_revision: Option<u64>,
+    request: HardwareActionRequest,
+    dry_run: bool,
+    approval_token: Option<WriteApprovalToken>,
+) -> Result<(HardwareActionOutcome, AppSnapshot), AppErrorDto> {
+    require_main_window(&window)?;
+    let (outcome, snap) = run_app_blocking(&state, move |app| {
+        app.execute_action(
+            &target_id,
+            SessionGeneration(generation),
+            expected_revision,
+            request,
+            dry_run,
+            approval_token,
+        )
+    })
+    .await?;
+    let _ = window.emit("systemcore://state-changed", &snap);
+    Ok((outcome, snap))
+}
+
+// ---------------------------------------------------------------------------
+// Scoped AULA Compatibility IPC Commands (routed through `SystemCoreApp`)
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+async fn get_snapshot(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<AulaStateSnapshot, AulaErrorDto> {
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    run_aula_blocking(&state, |app| {
+        let aula = app.aula_service()?;
+        Ok(aula.snapshot()?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn refresh_hardware(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<AulaStateSnapshot, AulaErrorDto> {
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    run_aula_blocking(&state, |app| {
+        let aula = app.aula_service()?;
+        Ok(aula.refresh()?)
+    })
+    .await
+}
+
+#[tauri::command]
+fn get_keyboard_layout(window: Window) -> Result<Vec<KeyPosition>, AulaErrorDto> {
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    Ok(tkl_87_ansi_layout())
 }
 
 #[tauri::command]
 async fn execute_command(
+    window: Window,
     state: State<'_, AppState>,
     request: CommandRequest,
+    generation: Option<u64>,
 ) -> Result<CommandOutcome, AulaErrorDto> {
-    run_blocking(&state, move |service| service.execute(request)).await
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    run_aula_blocking(&state, move |app| {
+        let (outcome, _) = app.execute_aula_command(generation, request)?;
+        Ok(outcome)
+    })
+    .await
 }
 
 #[tauri::command]
 async fn set_read_only_mode(
+    window: Window,
     state: State<'_, AppState>,
     read_only: bool,
+    generation: Option<u64>,
 ) -> Result<AulaStateSnapshot, AulaErrorDto> {
-    run_blocking(&state, move |service| service.set_read_only_mode(read_only)).await
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    run_aula_blocking(&state, move |app| {
+        let snap = app.set_read_only_mode(read_only, generation)?;
+        if let Some(aula_snap) = snap.active_session.and_then(|s| s.aula_snapshot) {
+            return Ok(aula_snap);
+        }
+        let aula = app.aula_service()?;
+        Ok(aula.snapshot()?)
+    })
+    .await
 }
 
 #[tauri::command]
 async fn set_active_profile(
+    window: Window,
     state: State<'_, AppState>,
     profile: AulaProfile,
 ) -> Result<AulaStateSnapshot, AulaErrorDto> {
-    run_blocking(&state, move |service| service.set_active_profile(profile)).await
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    run_aula_blocking(&state, move |app| {
+        let aula = app.aula_service()?;
+        Ok(aula.set_active_profile(profile)?)
+    })
+    .await
 }
 
 #[tauri::command]
-async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<AulaProfile>, AulaErrorDto> {
-    run_blocking(&state, |service| service.store().list_profiles()).await
+async fn list_profiles(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<Vec<AulaProfile>, AulaErrorDto> {
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    run_aula_blocking(&state, |app| {
+        let aula = app.aula_service()?;
+        Ok(aula.store().list_profiles()?)
+    })
+    .await
 }
 
 #[tauri::command]
 async fn save_profile(
+    window: Window,
     state: State<'_, AppState>,
     profile: AulaProfile,
 ) -> Result<AulaProfile, AulaErrorDto> {
-    run_blocking(&state, move |service| {
-        let saved = service.store().save_profile(profile)?;
-        let _ = service.set_active_profile(saved.clone());
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    run_aula_blocking(&state, move |app| {
+        let aula = app.aula_service()?;
+        let saved = aula.store().save_profile(profile)?;
+        let _ = aula.set_active_profile(saved.clone());
         Ok(saved)
     })
     .await
 }
 
 #[tauri::command]
-async fn delete_profile(state: State<'_, AppState>, id: String) -> Result<(), AulaErrorDto> {
-    run_blocking(&state, move |service| service.store().delete_profile(&id)).await
+async fn delete_profile(
+    window: Window,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), AulaErrorDto> {
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    run_aula_blocking(&state, move |app| {
+        let aula = app.aula_service()?;
+        Ok(aula.store().delete_profile(&id)?)
+    })
+    .await
 }
 
 #[tauri::command]
-fn export_profile(profile: AulaProfile) -> Result<String, AulaErrorDto> {
-    ProfileStore::export_profile_json(&profile).map_err(map_err)
+fn export_profile(window: Window, profile: AulaProfile) -> Result<String, AulaErrorDto> {
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    ProfileStore::export_profile_json(&profile).map_err(|e| e.to_dto())
 }
 
 #[tauri::command]
 async fn import_profile(
+    window: Window,
     state: State<'_, AppState>,
     json_text: String,
 ) -> Result<AulaProfile, AulaErrorDto> {
-    run_blocking(&state, move |service| {
-        let imported = service.store().import_profile_json(&json_text)?;
-        let _ = service.set_active_profile(imported.clone());
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    run_aula_blocking(&state, move |app| {
+        let aula = app.aula_service()?;
+        let imported = aula.store().import_profile_json(&json_text)?;
+        let _ = aula.set_active_profile(imported.clone());
         Ok(imported)
     })
     .await
@@ -164,14 +510,36 @@ async fn import_profile(
 
 #[tauri::command]
 async fn get_diagnostics(
+    window: Window,
     state: State<'_, AppState>,
 ) -> Result<AulaDiagnosticsBundle, AulaErrorDto> {
-    run_blocking(&state, |service| service.diagnostics_bundle()).await
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    run_aula_blocking(&state, |app| {
+        let aula = app.aula_service()?;
+        Ok(aula.diagnostics_bundle()?)
+    })
+    .await
 }
 
 #[tauri::command]
-async fn export_diagnostics_json(state: State<'_, AppState>) -> Result<String, AulaErrorDto> {
-    let bundle = run_blocking(&state, |service| service.diagnostics_bundle()).await?;
+async fn export_diagnostics_json(
+    window: Window,
+    state: State<'_, AppState>,
+) -> Result<String, AulaErrorDto> {
+    if let Err(e) = require_main_window(&window) {
+        return Err(AulaErrorDto {
+            code: e.code,
+            message: e.message,
+            recoverable: e.recoverable,
+        });
+    }
+    let bundle = get_diagnostics(window, state).await?;
     serde_json::to_string_pretty(&bundle).map_err(|e| AulaErrorDto {
         code: "serialization_error".to_string(),
         message: e.to_string(),
@@ -184,44 +552,68 @@ pub fn run() {
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .try_init();
 
-    let service = Arc::new(AulaService::new_windows());
+    let app_core = match SystemCoreApp::new_windows() {
+        Ok(core) => Arc::new(core),
+        Err(err) => {
+            tracing::error!(error = %err, "Failed to initialize SystemCoreApp");
+            return;
+        }
+    };
     let stop_watcher = Arc::new(AtomicBool::new(false));
-
-    let watcher_service = Arc::clone(&service);
+    let watcher_app = Arc::clone(&app_core);
     let watcher_stop = Arc::clone(&stop_watcher);
 
     let app = tauri::Builder::default()
         .manage(AppState {
-            service,
+            app: app_core,
             stop_watcher,
         })
         .setup(move |app| {
             let handle = app.handle().clone();
-            // Single discovery/verification loop for the whole process: the first pass starts
-            // immediately (startup), later passes detect reconnection and device replacement.
+            // The only diverted action is opening this app's power view.
+            if let Some(main) = handle.get_webview_window("main") {
+                watcher_app.register_shortcut_handler(move || {
+                    let window = main.clone();
+                    main.run_on_main_thread(move || {
+                        let _ = window.unminimize();
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                        let _ = window.emit("systemcore://show-power", ());
+                    })
+                    .is_ok()
+                });
+            }
+            // Passive discovery never arms a shortcut or replays writes.
             thread::spawn(move || {
                 let mut last_signature = String::new();
-                let mut first_pass = true;
+                let mut last_tick = std::time::SystemTime::now();
                 while !watcher_stop.load(Ordering::Relaxed) {
-                    let outcome = if first_pass {
-                        watcher_service.refresh()
-                    } else {
-                        watcher_service.poll()
-                    };
-                    first_pass = false;
-                    let snapshot = match outcome {
+                    watcher_app.check_shortcut_session(
+                        last_tick
+                            .elapsed()
+                            .map_or(true, |d| d > Duration::from_secs(10)),
+                    );
+                    last_tick = std::time::SystemTime::now();
+                    let snapshot = match watcher_app.discover_devices(None) {
                         Ok(snap) => Some(snap),
                         Err(err) => {
-                            warn!(error = %err, "Background hardware discovery failed");
-                            watcher_service.snapshot().ok()
+                            warn!(error = %err, "Passive hardware discovery failed");
+                            watcher_app.snapshot().ok()
                         }
                     };
                     if let Some(snap) = snapshot {
-                        let sig = state_signature(&snap);
+                        let sig = app_state_signature(&snap);
                         if sig != last_signature {
                             last_signature = sig;
-                            debug!("Emitting AULA state update");
-                            let _ = handle.emit("aula://state-changed", &snap);
+                            debug!("Emitting SystemCore state update");
+                            let _ = handle.emit("systemcore://state-changed", &snap);
+                            if let Some(aula_snap) = snap
+                                .active_session
+                                .as_ref()
+                                .and_then(|s| s.aula_snapshot.as_ref())
+                            {
+                                let _ = handle.emit("aula://state-changed", aula_snap);
+                            }
                         }
                     }
                     let ticks = WATCH_INTERVAL.as_millis() / 100;
@@ -230,12 +622,36 @@ pub fn run() {
                             return;
                         }
                         thread::sleep(Duration::from_millis(100));
+                        if last_tick
+                            .elapsed()
+                            .map_or(true, |d| d > Duration::from_secs(10))
+                        {
+                            watcher_app.check_shortcut_session(true);
+                        }
+                        last_tick = std::time::SystemTime::now();
                     }
                 }
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            app_get_snapshot,
+            app_discover_devices,
+            app_select_device,
+            app_analyze_selected,
+            app_reconnect_selected,
+            app_forget_device,
+            app_set_read_only,
+            app_cancel_operation,
+            app_export_sanitized_diagnostics,
+            app_list_local_profiles,
+            app_save_local_profile,
+            app_import_local_profile,
+            app_delete_local_profile,
+            app_get_migration_status,
+            app_approve_legacy_migration,
+            app_plan_action,
+            app_execute_action,
             get_snapshot,
             refresh_hardware,
             get_keyboard_layout,
@@ -261,9 +677,10 @@ pub fn run() {
     };
 
     app.run(move |app_handle, event| {
-        if matches!(event, RunEvent::Exit) {
+        if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
             let state = app_handle.state::<AppState>();
             state.stop_watcher.store(true, Ordering::Relaxed);
+            let _ = state.app.cancel_active();
         }
     });
 }

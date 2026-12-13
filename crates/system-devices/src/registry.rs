@@ -1,6 +1,10 @@
 use crate::aula_f87::AulaKeyboardProfile;
 use crate::gamepower_ultima::GamepowerUltimaProfile;
-use system_core::{CapabilityState, DeviceIdentity, DeviceProfile};
+use crate::matcher::ProtocolCatalog;
+use crate::profile_schema::ProtocolProfile;
+use system_core::{
+    CapabilityState, DeviceFingerprint, DeviceIdentity, DeviceProfile, ProtocolMatchResult, Result,
+};
 
 /// Registry of known hardware profiles.
 ///
@@ -8,6 +12,7 @@ use system_core::{CapabilityState, DeviceIdentity, DeviceProfile};
 /// modifying discovery, transport, or existing device implementations.
 pub struct DeviceRegistry {
     profiles: Vec<Box<dyn DeviceProfile>>,
+    catalog: ProtocolCatalog,
 }
 
 impl Default for DeviceRegistry {
@@ -20,14 +25,38 @@ impl DeviceRegistry {
     pub fn empty() -> Self {
         Self {
             profiles: Vec::new(),
+            catalog: ProtocolCatalog::empty(),
         }
     }
 
     pub fn with_builtin_profiles() -> Self {
-        let mut registry = Self::empty();
+        let mut registry = Self {
+            profiles: Vec::new(),
+            catalog: ProtocolCatalog::with_builtin_profiles(),
+        };
         registry.register(Box::new(GamepowerUltimaProfile));
         registry.register(Box::new(AulaKeyboardProfile));
         registry
+    }
+
+    pub fn catalog(&self) -> &ProtocolCatalog {
+        &self.catalog
+    }
+
+    pub fn catalog_mut(&mut self) -> &mut ProtocolCatalog {
+        &mut self.catalog
+    }
+
+    pub fn register_local_protocol_profile(&mut self, profile: ProtocolProfile) -> Result<()> {
+        self.catalog.register_local_profile(profile)
+    }
+
+    pub fn remove_local_protocol_profile(&mut self, profile_id: &str) -> bool {
+        self.catalog.remove_local_profile(profile_id)
+    }
+
+    pub fn match_fingerprint(&self, fp: &DeviceFingerprint) -> ProtocolMatchResult {
+        self.catalog.match_fingerprint(fp)
     }
 
     pub fn register(&mut self, profile: Box<dyn DeviceProfile>) {

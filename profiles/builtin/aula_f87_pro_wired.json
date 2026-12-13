@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "aula.f87pro.wired_520",
+  "version": "1.0.0",
+  "display_name": "AULA F87 Pro (USB Wired)",
+  "category": "keyboard",
+  "adapter_id": "aula.wired_520",
+  "transport": "usb",
+  "required_interfaces": ["hid"],
+  "match_rules": {
+    "vid": 9610,
+    "pid": 268,
+    "required_hid_usage_page": 65280,
+    "required_hid_usage": 1,
+    "required_hid_feature_len": 520,
+    "required_gatt_services": [],
+    "optional_gatt_services": [],
+    "name_hints": ["AULA", "F87", "Gaming Keyboard"],
+    "require_keyboard_category": false
+  },
+  "exclusions": [
+    {
+      "vid": 13652,
+      "pid": 62858,
+      "transport": null,
+      "reason": "VXE NordicMouse 1K Dongle (3554:F58A) must never match AULA profiles"
+    }
+  ],
+  "layout_ref": "tkl_87_ansi",
+  "standard_reads": ["hid_metadata"],
+  "limits": {
+    "allow_vendor_writes": true,
+    "max_payload_bytes": 520
+  },
+  "evidence_refs": [
+    "research/devices/aula-f87/README.md"
+  ],
+  "ui_hints": {
+    "summary": "USB wired AULA F87 Pro candidate with 520-byte MI_01&COL06 Feature channel; 0x82 fingerprint verification required before writes.",
+    "badge_label": "USB Wired 520B"
+  }
+}

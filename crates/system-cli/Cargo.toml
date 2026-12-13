@@ -12,6 +12,7 @@ path = "src/main.rs"
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+system-app.workspace = true
 system-core.workspace = true
 system-diagnostics.workspace = true
 system-discovery.workspace = true

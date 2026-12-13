@@ -330,14 +330,15 @@ mod tests {
 
     #[test]
     fn extracts_vid_pid_and_mi_from_usb_and_bluetooth_pnp_ids() {
-        let usb_id = r"HID\VID_0600&PID_036C&MI_03\7&12345678&0&0000";
+        let usb_id = r"HID\VID_0600&PID_036C&MI_03\SYNTHETIC_0";
         assert_eq!(
             parse_vid_pid_from_pnp_id(usb_id),
             (Some(0x0600), Some(0x036C))
         );
         assert_eq!(parse_interface_number_from_pnp_id(usb_id), Some(3));
 
-        let bt_id = r"BTHENUM\{0000111E-0000-1000-8000-00805F9B34FB}_VID&000105D6_PID&000A\8&123";
+        let bt_id =
+            r"BTHENUM\{0000111E-0000-1000-8000-00805F9B34FB}_VID&000105D6_PID&000A\SYNTHETIC_1";
         assert_eq!(
             parse_vid_pid_from_pnp_id(bt_id),
             (Some(0x05D6), Some(0x000A))

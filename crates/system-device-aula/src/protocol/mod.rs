@@ -1,4 +1,6 @@
+pub mod rf24;
 pub mod wired_520;
+pub mod wireless_20;
 
 pub use wired_520::{
     AllowedOpcode, BLOCK_SIGNATURE, CUSTOM_PER_KEY_EFFECT_ID, F87_IDENTITY_FINGERPRINT,

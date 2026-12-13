@@ -1,11 +1,20 @@
 //! Hardware discovery engine, identity normalization, and device topology correlation.
 
+pub mod candidates;
 pub mod usb;
 
+pub use candidates::{
+    BackendAudioEndpoint, BackendDeviceHandle, CorrelatedCandidate, DeviceCandidate,
+    DiscoveredBluetoothRecord, EndpointSummary, RawDiscoverySnapshot, SubsystemDiscoveryError,
+    correlate_candidates, normalize_container_id,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 use system_core::{
     BusType, DeviceFilter, DeviceIdentity, HardwareDiscoveryProvider, Result, VidPid,
+    current_utc_rfc3339, sha256_hex,
 };
 use system_devices::DeviceRegistry;
 #[cfg(windows)]
@@ -53,6 +62,86 @@ impl WindowsHardwareDiscovery {
 
         self.registry.enrich_all(&mut devices);
         Ok(devices)
+    }
+
+    /// Collects unenriched raw PnP + WinRT Bluetooth inventory without invoking `DeviceRegistry`
+    /// and without sending any manufacturer-specific packets or GATT reads.
+    pub fn discover_raw_snapshot(
+        &self,
+        include_unpaired_bt: bool,
+        timeout: Duration,
+        cancel: &AtomicBool,
+    ) -> RawDiscoverySnapshot {
+        let mut devices = Vec::new();
+        let mut subsystem_errors = Vec::new();
+
+        for (label, bus) in [
+            ("USB", BusType::Usb),
+            ("HID", BusType::Hid),
+            ("Audio", BusType::Audio),
+            ("BluetoothPnP", BusType::Bluetooth),
+        ] {
+            let res = match bus {
+                BusType::Usb => system_platform_windows::enumerate_usb_devices(),
+                BusType::Hid => system_platform_windows::enumerate_hid_interfaces(),
+                BusType::Audio => system_platform_windows::enumerate_audio_endpoints(),
+                BusType::Bluetooth => system_platform_windows::enumerate_bluetooth_devices(),
+                BusType::PnpOther | BusType::Unknown => Ok(Vec::new()),
+            };
+            match res {
+                Ok(mut list) => devices.append(&mut list),
+                Err(err) => subsystem_errors.push(SubsystemDiscoveryError {
+                    subsystem: label.to_string(),
+                    message: err.to_string(),
+                }),
+            }
+        }
+
+        #[cfg(windows)]
+        let bluetooth_radio_state =
+            system_platform_windows::query_bluetooth_radio_state(timeout, cancel);
+        #[cfg(not(windows))]
+        let bluetooth_radio_state = BluetoothRadioState::Unknown;
+
+        #[cfg(windows)]
+        let bluetooth_records = match system_platform_windows::enumerate_winrt_bluetooth_devices(
+            include_unpaired_bt,
+            timeout,
+            cancel,
+        ) {
+            Ok(recs) => recs
+                .into_iter()
+                .map(|r| DiscoveredBluetoothRecord {
+                    winrt_id: r.winrt_id,
+                    name: r.name,
+                    transport: r.transport,
+                    paired: r.paired,
+                    can_pair: r.can_pair,
+                    connected: r.connected,
+                    container_id: r.container_id,
+                    address_hash: r.address_hint.map(|a| sha256_hex(a.as_bytes())),
+                    is_keyboard_candidate: r.is_keyboard_candidate,
+                    keyboard_evidence: r.keyboard_evidence,
+                })
+                .collect(),
+            Err(err) => {
+                subsystem_errors.push(SubsystemDiscoveryError {
+                    subsystem: "BluetoothWinRT".to_string(),
+                    message: err.to_string(),
+                });
+                Vec::new()
+            }
+        };
+        #[cfg(not(windows))]
+        let bluetooth_records = Vec::new();
+
+        RawDiscoverySnapshot {
+            devices,
+            bluetooth_radio_state,
+            bluetooth_records,
+            subsystem_errors,
+            discovered_at_utc: current_utc_rfc3339(),
+        }
     }
 }
 
@@ -104,7 +193,8 @@ pub struct DeviceTopologyGroup {
     pub devices: Vec<DeviceIdentity>,
 }
 
-/// Groups discovered devices by `container_id` (falling back to `VID:PID` or `instance_id`)
+/// Groups discovered devices by `container_id` (falling back to `parent_instance_id` or
+/// `instance_id`, never collapsing distinct physical devices solely by `VID:PID`)
 /// to expose composite device topology across USB, HID, Audio, and Bluetooth layers.
 pub fn correlate_topology(
     devices: Vec<DeviceIdentity>,
@@ -116,7 +206,7 @@ pub fn correlate_topology(
         let key = dev
             .container_id
             .clone()
-            .or_else(|| dev.vid_pid().map(|vp| vp.to_string()))
+            .or_else(|| dev.parent_instance_id.clone())
             .unwrap_or_else(|| dev.instance_id.clone());
         groups.entry(key).or_default().push(dev);
     }
